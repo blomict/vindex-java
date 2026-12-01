@@ -13,3 +13,4 @@ rootProject.name = "vindex-java"
 
 include("codec")
 include("merkle")
+include("note")

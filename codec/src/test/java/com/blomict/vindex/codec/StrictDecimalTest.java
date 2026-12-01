@@ -50,8 +50,7 @@ class StrictDecimalTest {
   @Test
   void errorMessageNeverEchoesInput() {
     var e =
-        assertThrows(
-            MalformedEncodingException.class, () -> StrictDecimal.parseUnsigned("1evil"));
+        assertThrows(MalformedEncodingException.class, () -> StrictDecimal.parseUnsigned("1evil"));
     assertEquals("decimal has a non-digit at index 1", e.getMessage());
   }
 

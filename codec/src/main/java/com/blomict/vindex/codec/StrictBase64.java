@@ -13,10 +13,9 @@ import java.util.Base64;
  * whether a signature or proof is valid.
  *
  * <p>This class accepts a string only if it is exactly the canonical encoding of the bytes it
- * decodes to. Because the canonical encoding of any byte string is unique, re-encoding the
- * decoded bytes and comparing with the input rejects every non-canonical form: missing or partial
- * padding, non-zero trailing bits, whitespace, line breaks, data after padding and the URL-safe
- * alphabet.
+ * decodes to. Because the canonical encoding of any byte string is unique, re-encoding the decoded
+ * bytes and comparing with the input rejects every non-canonical form: missing or partial padding,
+ * non-zero trailing bits, whitespace, line breaks, data after padding and the URL-safe alphabet.
  */
 public final class StrictBase64 {
 

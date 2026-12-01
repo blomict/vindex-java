@@ -5,7 +5,7 @@
  * conforming implementations never disagree about what a given byte string means.
  */
 module com.blomict.vindex.codec {
-    requires static org.jspecify;
+  requires static org.jspecify;
 
-    exports com.blomict.vindex.codec;
+  exports com.blomict.vindex.codec;
 }

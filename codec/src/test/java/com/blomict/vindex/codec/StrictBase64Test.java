@@ -131,11 +131,16 @@ class StrictBase64Test {
   }
 
   @Test
+  void decodeFixedRejectsNegativeLengthAsProgrammerError() {
+    var e = assertThrows(IllegalArgumentException.class, () -> StrictBase64.decodeFixed("", -1));
+    assertEquals(IllegalArgumentException.class, e.getClass());
+  }
+
+  @Test
   void decodeFixedRejectsOversizedInputBeforeDecoding() {
     String huge = "A".repeat(1_000_000);
     var e =
-        assertThrows(
-            MalformedEncodingException.class, () -> StrictBase64.decodeFixed(huge, 32));
+        assertThrows(MalformedEncodingException.class, () -> StrictBase64.decodeFixed(huge, 32));
     assertEquals("base64 does not encode exactly 32 bytes", e.getMessage());
   }
 

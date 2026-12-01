@@ -1,8 +1,8 @@
 package com.blomict.vindex.codec;
 
 /**
- * Strict ASCII decimal codec for unsigned 64-bit integers, as used for tree sizes and entry
- * indices in C2SP formats (for example {@code c2sp.org/tlog-checkpoint}).
+ * Strict ASCII decimal codec for unsigned 64-bit integers, as used for tree sizes and entry indices
+ * in C2SP formats (for example {@code c2sp.org/tlog-checkpoint}).
  *
  * <p>The only accepted grammar is {@code "0" | [1-9][0-9]*} with a value of at most
  * 2<sup>64</sup>&nbsp;&minus;&nbsp;1. Unlike {@link Long#parseUnsignedLong(String)}, this rejects a

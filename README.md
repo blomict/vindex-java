@@ -63,6 +63,7 @@ glasshouse verify --url https://log.example/ --log-key VKEY --witness VKEY --quo
 | `note` | Signed notes, checkpoints, Ed25519 signatures, Ed25519 and ML-DSA-44 cosignatures | c2sp.org/signed-note, tlog-checkpoint, tlog-cosignature |
 | `tiles` | Tile paths and entry bundles; proofs built from untrusted tiles and checked against a checkpoint | c2sp.org/tlog-tiles |
 | `client` | HTTP access with mirror failover, and a trust policy of log keys plus a witness quorum | c2sp.org/tlog-tiles |
+| `index` | Verifying verifiable-index lookups: prefix-tree proofs that a search result is complete, and paginated value logs | c2sp.org/tlog-vindex, tlog-proof |
 | `cli` | The `glasshouse` command | — |
 
 Principles that run through all of it:
@@ -89,21 +90,28 @@ against independent implementations and against itself:
   reference code (`golang.org/x/mod/sumdb`, `filippo.io/torchwood`, Go's `crypto/ed25519` and
   `crypto/mldsa`). Glasshouse matches them byte for byte: 1,174 Merkle proofs and 42 roots, every tile
   of the spec's 70,000-entry example, and signed notes with every signature type.
+- **Differential testing against the reference index client.** A Go generator in
+  [`tools/vindexgen`](tools/vindexgen) builds a verifiable index with the reference prefix tree
+  (`filippo.io/torchwood/mpt`) and records 107 key and prefix lookups and 131 value pages, all
+  accepted by the reference client in `transparency-dev/incubator`. Glasshouse gives the same
+  results, and agrees with the reference on all 6,125 single-bit mutations of selected responses.
+  Further tests replay valid responses against questions they do not answer, such as an absence
+  proof for one key presented for another, or a prefix result with a key dropped.
 - **Wycheproof.** All 383 Ed25519 and ML-DSA-44 verification vectors give the same verdict in
   the JDK as in Go, including the 29 Ed25519 edge cases where implementations are allowed to
   differ.
 - **Exhaustive checks** where the input space allows: Go's definition of a Unicode space for
   every code point, every unused-bit pattern of short base64, and every single-bit flip in
   Ed25519 signatures and timestamps (one bit per byte for ML-DSA-44).
-- **Mutation testing.** 30 security rules in the `note`, `tiles` and `client` modules were broken
-  on purpose, one at a time, to confirm a test catches each.
+- **Mutation testing.** 42 security rules in the `note`, `tiles`, `client` and `index` modules
+  were broken on purpose, one at a time, to confirm a test catches each.
 - **A live log.** The Android log above, with a snapshot of it committed as a regression
   fixture.
 - **Build gates.** Error Prone and NullAway (JSpecify) with warnings as errors, google-java-format,
   and at least 95% line and 90% branch coverage per module. CI runs on Linux and Windows with
   pinned actions.
 
-319 tests in total.
+387 tests in total.
 
 ## Status and roadmap
 
@@ -112,7 +120,8 @@ against independent implementations and against itself:
 - [x] Tiled logs, from untrusted tiles
 - [x] HTTP client with a witness-quorum trust policy
 - [x] `glasshouse` command, verified against a live log
-- [ ] Verifiable index client: prefix-tree proofs that a search result is complete (`tlog-vindex`)
+- [x] Verifiable index verification: key, prefix and value-log proofs (`tlog-vindex`)
+- [ ] Verifiable index HTTP client and `glasshouse lookup`
 - [ ] Clean-room auditor that rebuilds an index independently, running its map function
       (WebAssembly) on the JVM
 - [ ] Indexer and server, checked with the spec's conformance harness

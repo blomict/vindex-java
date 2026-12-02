@@ -2,6 +2,7 @@ plugins { id("vindex.java-conventions") }
 
 dependencies {
     api(project(":auditor"))
+    implementation(project(":codec"))
 }
 
 sourceSets {

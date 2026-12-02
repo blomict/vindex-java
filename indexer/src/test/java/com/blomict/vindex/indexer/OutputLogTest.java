@@ -1,0 +1,89 @@
+package com.blomict.vindex.indexer;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.blomict.vindex.client.CheckpointPolicy;
+import com.blomict.vindex.note.Checkpoint;
+import com.blomict.vindex.note.NoteSigner;
+import com.blomict.vindex.tiles.TileId;
+import com.blomict.vindex.tiles.TiledTree;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import org.junit.jupiter.api.Test;
+
+class OutputLogTest {
+
+  private static final NoteSigner SIGNER = NoteSigner.generate("example.com/output");
+
+  private static byte[] entry(int i) {
+    return ("state " + i + "\n").getBytes(StandardCharsets.US_ASCII);
+  }
+
+  /** A client that reads the log only through its tiles and checkpoints. */
+  @Test
+  void servesTilesThatProveEveryCheckpoint() throws IOException {
+    OutputLog log = new OutputLog(SIGNER);
+    assertNull(log.checkpoint());
+    CheckpointPolicy policy =
+        CheckpointPolicy.builder("example.com/output").logKey(SIGNER.verifierKey()).build();
+    List<Checkpoint> checkpoints = new ArrayList<>();
+    for (int i = 0; i < 600; i++) {
+      byte[] published = log.append(entry(i)).checkpoint();
+      assertArrayEquals(published, log.checkpoint());
+      checkpoints.add(policy.verify(published));
+    }
+    assertEquals(600, log.size());
+    for (int size : new int[] {1, 255, 256, 257, 511, 600}) {
+      Checkpoint checkpoint = checkpoints.get(size - 1);
+      TiledTree tree =
+          TiledTree.of(
+              checkpoint,
+              tile -> {
+                byte[] data = log.tile(tile);
+                if (data == null) {
+                  throw new FileNotFoundException(tile.path());
+                }
+                return data;
+              });
+      List<byte[]> entries = new ArrayList<>();
+      for (long b = 0; b * 256 < size; b++) {
+        entries.addAll(tree.readEntries(b));
+      }
+      assertEquals(size, entries.size());
+      assertArrayEquals(entry(size - 1), entries.get(size - 1));
+      for (Checkpoint older : checkpoints.subList(0, size)) {
+        assertTrue(tree.verifyConsistency(older).isValid());
+      }
+    }
+  }
+
+  @Test
+  void refusesTilesNoCheckpointCovers() {
+    OutputLog log = new OutputLog(SIGNER);
+    for (int i = 0; i < 300; i++) {
+      log.append(entry(i));
+    }
+    assertNull(log.tile(TileId.entries(1, 45)));
+    assertEquals(true, log.tile(TileId.entries(1, 44)) != null);
+    assertNull(log.tile(TileId.hashes(0, 1, 45)));
+    assertNull(log.tile(TileId.hashes(1, 0, 2)));
+    assertEquals(32, Objects.requireNonNull(log.tile(TileId.hashes(1, 0, 1))).length);
+    assertNull(log.tile(TileId.hashes(7, 0, 1)));
+  }
+
+  @Test
+  void provesTheLatestEntryWithEachAppend() {
+    OutputLog log = new OutputLog(SIGNER);
+    log.append(entry(0));
+    byte[] proof = log.append(entry(1)).tlogProof();
+    String text = new String(proof, StandardCharsets.UTF_8);
+    assertTrue(text.startsWith("c2sp.org/tlog-proof@v1\nextra c3RhdGUgMQo=\nindex 1\n"), text);
+  }
+}

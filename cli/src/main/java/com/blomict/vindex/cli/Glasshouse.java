@@ -5,6 +5,7 @@ import com.blomict.vindex.client.CheckpointRejectedException;
 import com.blomict.vindex.client.HttpTileReader;
 import com.blomict.vindex.client.LogClient;
 import com.blomict.vindex.index.IndexVerificationException;
+import com.blomict.vindex.indexer.IndexServer;
 import com.blomict.vindex.merkle.Verification;
 import com.blomict.vindex.note.Checkpoint;
 import com.blomict.vindex.note.MalformedNoteException;
@@ -35,6 +36,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * The {@code glasshouse} command: verifies a live c2sp.org/tlog-tiles transparency log.
@@ -101,6 +103,25 @@ public final class Glasshouse {
               --input-origin NAME   the input log's origin (default: the first key's name)
               --from N              the index's start index (default 0)
 
+        glasshouse serve --input-log PREFIX --input-log-key VKEY --output-key-file FILE [options]
+            Run a c2sp.org/tlog-vindex index server: follow the input log, publish each new
+            state to a signed output log, and answer key, prefix and value lookups.
+              --input-log PREFIX     the input log's URL prefix; repeat for mirrors
+              --input-log-key VKEY   the input log's key; repeat to accept several
+              --input-origin NAME    the input log's origin (default: the first key's name)
+              --from N               the first input log entry to index (default 0)
+              --output-key-file FILE the output log's private key, from glasshouse keygen
+              --map NAME             the mapping function: fields (every word that is a key,
+                                     the default) or first-field (the first word of each line)
+              --listen HOST:PORT     where to serve (default 127.0.0.1:8080)
+              --page-size N          entries per values page (default 1000)
+              --max-prefix-keys N    the most keys a prefix lookup may match (default 10000)
+              --poll-ms N            how often to fetch the input checkpoint (default 1000)
+
+        glasshouse keygen --name NAME --out FILE
+            Generate an Ed25519 key for an output log named NAME, write its private key to
+            FILE (which must not exist), and print its verifier key.
+
       Exit codes: 0 verified, 1 verification failed, 2 usage error, 3 log unreachable.
       """;
 
@@ -121,6 +142,14 @@ public final class Glasshouse {
 
   /** Runs the command, returning its exit code. */
   static int run(String[] args, PrintStream out, PrintStream err) {
+    return run(args, out, err, ServeCommand::awaitShutdown);
+  }
+
+  /**
+   * Runs the command, returning its exit code; {@code serving} is called once a server is up, and
+   * the server stops when it returns.
+   */
+  static int run(String[] args, PrintStream out, PrintStream err, Consumer<IndexServer> serving) {
     if (args.length == 0) {
       printLines(err, USAGE_TEXT);
       return USAGE;
@@ -137,6 +166,8 @@ public final class Glasshouse {
         case "verify" -> glasshouse.verify(options);
         case "lookup" -> LookupCommand.run(options, out);
         case "audit" -> AuditCommand.run(options, out);
+        case "serve" -> ServeCommand.run(options, out, err, serving);
+        case "keygen" -> ServeCommand.keygen(options, out);
         default -> throw new UsageException("unknown command: " + args[0]);
       };
     } catch (UsageException e) {

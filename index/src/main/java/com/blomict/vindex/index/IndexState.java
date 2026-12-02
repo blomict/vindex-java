@@ -28,8 +28,12 @@ public record IndexState(
   /**
    * Parses and sanity-checks a state entry: exactly six lines, canonical encodings, {@code from <=
    * inputSize}, and roots that are consistent with the sizes.
+   *
+   * @param entry the output log entry
+   * @return the state
+   * @throws IndexVerificationException if the entry is malformed or its roots are impossible
    */
-  static IndexState parse(byte[] entry) {
+  public static IndexState parse(byte[] entry) {
     String text = new String(entry, StandardCharsets.ISO_8859_1);
     if (!text.endsWith("\n")) {
       throw malformed("does not end with a newline");

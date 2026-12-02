@@ -1,0 +1,6 @@
+# <output log> <from> <first state an auditor rejects> <reason>, or - -
+honest 0 - -
+forked-input 0 1 INPUT_ROOT_MISMATCH
+injected-key 0 2 MPT_ROOT_MISMATCH
+dropped-entry 0 3 MPT_ROOT_MISMATCH
+suffix 500 - -

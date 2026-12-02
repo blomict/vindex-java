@@ -1,0 +1,3 @@
+input-log example.com/audit-input+cbf60be0+AUXRK7uqJ2qoQhUoOcBa1DCRjdWZ+VoRGhTPdqqbLP57
+output-log example.com/audit-output+9460f368+AYO/bV3h0+5hneBDSfWgk5Ji85mp9CYiSJZ9IhU/zl0B
+witness example.com/audit-witness+9998cdd2+BBiUPYMgs+zB+wUAwXytLF8Qmz0I3kRuYeZ7F3qObuMB

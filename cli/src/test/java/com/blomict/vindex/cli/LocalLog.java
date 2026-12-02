@@ -14,8 +14,11 @@ import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.URISyntaxException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -27,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
 /** A log served over local HTTP: either the Android snapshot or a synthetic signed log. */
 final class LocalLog implements AutoCloseable {
@@ -74,6 +78,23 @@ final class LocalLog implements AutoCloseable {
     files.clear();
     for (String path : ANDROID_FILES) {
       files.put(path, resource("/com/blomict/vindex/client/android-2026-1/" + path));
+    }
+  }
+
+  /** Serves every file under a test resource directory, such as a log written by a generator. */
+  void serveResources(String directory) {
+    files.clear();
+    try {
+      Path root = Path.of(Objects.requireNonNull(LocalLog.class.getResource(directory)).toURI());
+      try (Stream<Path> paths = Files.walk(root)) {
+        for (Path path : paths.filter(Files::isRegularFile).toList()) {
+          files.put(root.relativize(path).toString().replace('\\', '/'), Files.readAllBytes(path));
+        }
+      }
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    } catch (URISyntaxException e) {
+      throw new IllegalStateException(e);
     }
   }
 

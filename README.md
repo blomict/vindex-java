@@ -6,9 +6,10 @@ A Java client for **transparency logs**: append-only public ledgers whose operat
 quietly change history, show different users different contents, or hide entries. Glasshouse
 checks every one of those promises cryptographically instead of trusting the operator.
 
-It implements the [C2SP](https://c2sp.org) specifications that modern logs are built on, and is
-working towards the draft **verifiable index** spec (`tlog-vindex`): searching a log, with a proof
-that the answer is complete. I found no other Java implementation of that spec.
+It implements the [C2SP](https://c2sp.org) specifications that modern logs are built on, up to
+the draft **verifiable index** spec (`tlog-vindex`): searching a log with a proof that the answer
+is complete, and auditing that the index itself was built honestly. I found no other Java
+implementation of that spec.
 
 ## Try it
 
@@ -63,6 +64,21 @@ glasshouse lookup --index https://index.example/ --output-log-key VKEY --witness
     --input-origin example.com/inputlog --prefix com.example.
 ```
 
+`glasshouse audit` checks the index itself. A lookup only proves that the answer matches the
+state the operator committed to; the auditor proves the states are true. It reads the whole input
+log, derives every key with its own implementation of the mapping function, rebuilds every value
+log and the prefix tree, and compares the result with each state in the output log. A false state
+is reported with the output log entry that proves it:
+
+```
+glasshouse audit --output-log https://index.example/output/ --output-log-key VKEY \
+    --witness VKEY --quorum 1 --input-log https://log.example/ --input-log-key VKEY
+...
+[ ok ] state 2: entries [0, 1500) give 234 keys and MPT root Hnopp41hbJRPvTrks5nh/kH9VWb8utV3bcXW53CR0kg=
+[FAIL] state 3 commits to MPT root UUTnGqMN…, but input entries [0, 3000) map to jkfIgRnn…
+       the operator published a false state: entry 3 of the output log at this checkpoint is the evidence
+```
+
 ## Design
 
 | Module | What it does | Specifications |
@@ -73,7 +89,8 @@ glasshouse lookup --index https://index.example/ --output-log-key VKEY --witness
 | `tiles` | Tile paths and entry bundles; proofs built from untrusted tiles and checked against a checkpoint | c2sp.org/tlog-tiles |
 | `client` | HTTP access with mirror failover, and a trust policy of log keys plus a witness quorum | c2sp.org/tlog-tiles |
 | `index` | Verifiable-index lookups over HTTP: prefix-tree proofs that a search result is complete, and paginated value logs | c2sp.org/tlog-vindex, tlog-proof |
-| `cli` | The `glasshouse` command: `demo`, `verify` and `lookup` | — |
+| `auditor` | A clean-room index auditor: replays the input log through an independent mapping function and checks every published state | c2sp.org/tlog-vindex |
+| `cli` | The `glasshouse` command: `demo`, `verify`, `lookup` and `audit` | — |
 
 Principles that run through all of it:
 
@@ -106,21 +123,29 @@ against independent implementations and against itself:
   results, and agrees with the reference on all 6,125 single-bit mutations of selected responses.
   Further tests replay valid responses against questions they do not answer, such as an absence
   proof for one key presented for another, or a prefix result with a key dropped.
+- **Honest and false indexes.** [`tools/auditgen`](tools/auditgen) builds an index over a
+  3,000-entry tiled log with the reference prefix tree, and serves it as a witnessed tiled output
+  log, along with three false ones: a state over a forked input log, a state that files an entry
+  under a key it does not contain, and a state that leaves one occurrence out. The auditor
+  reproduces every honest root, also for an index that starts mid-log, and rejects each false
+  index at exactly the false state.
 - **Wycheproof.** All 383 Ed25519 and ML-DSA-44 verification vectors give the same verdict in
   the JDK as in Go, including the 29 Ed25519 edge cases where implementations are allowed to
   differ.
 - **Exhaustive checks** where the input space allows: Go's definition of a Unicode space for
-  every code point, every unused-bit pattern of short base64, and every single-bit flip in
-  Ed25519 signatures and timestamps (one bit per byte for ML-DSA-44).
-- **Mutation testing.** 42 security rules in the `note`, `tiles`, `client` and `index` modules
-  were broken on purpose, one at a time, to confirm a test catches each.
+  every code point, the auditor's word splitting against Go's `bytes.Fields` for every code point
+  and every one- to three-byte sequence (16.8 million, including overlong and truncated UTF-8),
+  every unused-bit pattern of short base64, and every single-bit flip in Ed25519 signatures and
+  timestamps (one bit per byte for ML-DSA-44).
+- **Mutation testing.** 56 security rules in the `note`, `tiles`, `client`, `index` and `auditor`
+  modules were broken on purpose, one at a time, to confirm a test catches each.
 - **A live log.** The Android log above, with a snapshot of it committed as a regression
   fixture.
 - **Build gates.** Error Prone and NullAway (JSpecify) with warnings as errors, google-java-format,
   and at least 95% line and 90% branch coverage per module. CI runs on Linux and Windows with
   pinned actions.
 
-417 tests in total.
+457 tests in total.
 
 ## Status and roadmap
 
@@ -131,9 +156,10 @@ against independent implementations and against itself:
 - [x] `glasshouse` command, verified against a live log
 - [x] Verifiable index verification: key, prefix and value-log proofs (`tlog-vindex`)
 - [x] Verifiable index HTTP client and `glasshouse lookup`
+- [x] Clean-room auditor and `glasshouse audit`
 - [ ] Live interop demo: the reference `vindexd` server indexing the Android log by package name
-- [ ] Clean-room auditor that rebuilds an index independently, running its map function
-      (WebAssembly) on the JVM
+- [ ] Running an operator's WebAssembly mapping function on the JVM, for indexes whose mapping
+      function has no prose definition
 - [ ] Indexer and server, checked with the spec's conformance harness
 
 ## Building

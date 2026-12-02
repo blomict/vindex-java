@@ -54,6 +54,15 @@ remembers the last checkpoint and fails with exit code 1 if the log ever rewrite
 glasshouse verify --url https://log.example/ --log-key VKEY --witness VKEY --quorum 1 --state log.state
 ```
 
+`glasshouse lookup` queries a c2sp.org/tlog-vindex verifiable index. It prints the matching keys
+and their log entries only after proving that the answer is the index's latest witnessed state
+and that no matching key or entry was left out:
+
+```
+glasshouse lookup --index https://index.example/ --output-log-key VKEY --witness VKEY --quorum 1 \
+    --input-origin example.com/inputlog --prefix com.example.
+```
+
 ## Design
 
 | Module | What it does | Specifications |
@@ -63,8 +72,8 @@ glasshouse verify --url https://log.example/ --log-key VKEY --witness VKEY --quo
 | `note` | Signed notes, checkpoints, Ed25519 signatures, Ed25519 and ML-DSA-44 cosignatures | c2sp.org/signed-note, tlog-checkpoint, tlog-cosignature |
 | `tiles` | Tile paths and entry bundles; proofs built from untrusted tiles and checked against a checkpoint | c2sp.org/tlog-tiles |
 | `client` | HTTP access with mirror failover, and a trust policy of log keys plus a witness quorum | c2sp.org/tlog-tiles |
-| `index` | Verifying verifiable-index lookups: prefix-tree proofs that a search result is complete, and paginated value logs | c2sp.org/tlog-vindex, tlog-proof |
-| `cli` | The `glasshouse` command | — |
+| `index` | Verifiable-index lookups over HTTP: prefix-tree proofs that a search result is complete, and paginated value logs | c2sp.org/tlog-vindex, tlog-proof |
+| `cli` | The `glasshouse` command: `demo`, `verify` and `lookup` | — |
 
 Principles that run through all of it:
 
@@ -111,7 +120,7 @@ against independent implementations and against itself:
   and at least 95% line and 90% branch coverage per module. CI runs on Linux and Windows with
   pinned actions.
 
-387 tests in total.
+417 tests in total.
 
 ## Status and roadmap
 
@@ -121,7 +130,8 @@ against independent implementations and against itself:
 - [x] HTTP client with a witness-quorum trust policy
 - [x] `glasshouse` command, verified against a live log
 - [x] Verifiable index verification: key, prefix and value-log proofs (`tlog-vindex`)
-- [ ] Verifiable index HTTP client and `glasshouse lookup`
+- [x] Verifiable index HTTP client and `glasshouse lookup`
+- [ ] Live interop demo: the reference `vindexd` server indexing the Android log by package name
 - [ ] Clean-room auditor that rebuilds an index independently, running its map function
       (WebAssembly) on the JVM
 - [ ] Indexer and server, checked with the spec's conformance harness

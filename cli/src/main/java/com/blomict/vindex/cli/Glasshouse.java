@@ -4,6 +4,7 @@ import com.blomict.vindex.client.CheckpointPolicy;
 import com.blomict.vindex.client.CheckpointRejectedException;
 import com.blomict.vindex.client.HttpTileReader;
 import com.blomict.vindex.client.LogClient;
+import com.blomict.vindex.index.IndexVerificationException;
 import com.blomict.vindex.merkle.Verification;
 import com.blomict.vindex.note.Checkpoint;
 import com.blomict.vindex.note.MalformedNoteException;
@@ -52,8 +53,8 @@ public final class Glasshouse {
   static final URI ANDROID_PREFIX =
       URI.create("https://www.gstatic.com/android/binary_transparency/mainline/2026/02/");
 
-  private static final String PASS = "[ ok ] ";
-  private static final String FAIL = "[FAIL] ";
+  static final String PASS = "[ ok ] ";
+  static final String FAIL = "[FAIL] ";
 
   private static final String USAGE_TEXT =
       """
@@ -73,6 +74,18 @@ public final class Glasshouse {
               --entry INDEX     also verify and print this entry
               --state FILE      remember the checkpoint, and on later runs check that the
                                 log only appended since then
+
+        glasshouse lookup --index URL --output-log-key VKEY --input-origin ORIGIN
+                          (--key KEY | --prefix PREFIX) [options]
+            Look up a key, or every key with a prefix, in a c2sp.org/tlog-vindex verifiable
+            index, with proof that the answer is complete.
+              --index URL           the index URL, serving /keys and /values
+              --output-log-key VKEY the index's output log key; repeat to accept several
+              --witness VKEY        a trusted witness key for the output log; repeat for each
+              --quorum N            how many distinct witnesses must cosign (default 0)
+              --output-origin NAME  the output log's origin (default: the first key's name)
+              --input-origin NAME   the origin of the log the index covers
+              --entries N           list up to N newest entries per key (default 20)
 
       Exit codes: 0 verified, 1 verification failed, 2 usage error, 3 log unreachable.
       """;
@@ -108,6 +121,7 @@ public final class Glasshouse {
       return switch (args[0]) {
         case "demo" -> glasshouse.demo(options);
         case "verify" -> glasshouse.verify(options);
+        case "lookup" -> LookupCommand.run(options, out);
         default -> throw new UsageException("unknown command: " + args[0]);
       };
     } catch (UsageException e) {
@@ -117,7 +131,8 @@ public final class Glasshouse {
     } catch (MalformedNoteException
         | NoteVerificationException
         | CheckpointRejectedException
-        | InvalidTileException e) {
+        | InvalidTileException
+        | IndexVerificationException e) {
       out.println(FAIL + e.getMessage());
       return REJECTED;
     } catch (IOException e) {

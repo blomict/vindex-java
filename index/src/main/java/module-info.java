@@ -5,6 +5,7 @@
 module com.blomict.vindex.index {
   requires static transitive org.jspecify;
   requires transitive com.blomict.vindex.client;
+  requires transitive java.net.http;
   requires com.blomict.vindex.codec;
 
   exports com.blomict.vindex.index;

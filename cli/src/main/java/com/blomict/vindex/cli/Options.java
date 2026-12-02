@@ -13,7 +13,8 @@ import org.jspecify.annotations.Nullable;
 /** Parsed {@code --name value} options; every option takes exactly one value. */
 final class Options {
 
-  private static final Set<String> REPEATABLE = Set.of("url", "log-key", "witness");
+  private static final Set<String> REPEATABLE =
+      Set.of("url", "log-key", "output-log-key", "witness");
 
   private final Map<String, List<String>> values;
 
@@ -67,7 +68,11 @@ final class Options {
   }
 
   long number(String name, long min, long max) {
-    String text = single(name, Long.toString(min));
+    return number(name, min, max, min);
+  }
+
+  long number(String name, long min, long max, long fallback) {
+    String text = single(name, Long.toString(fallback));
     long value;
     try {
       value = Long.parseLong(text);
@@ -78,6 +83,13 @@ final class Options {
       throw new UsageException("--" + name + " must be from " + min + " to " + max);
     }
     return value;
+  }
+
+  String required(String name) {
+    if (!has(name)) {
+      throw new UsageException("--" + name + " is required");
+    }
+    return all(name).get(0);
   }
 
   List<URI> urls() {

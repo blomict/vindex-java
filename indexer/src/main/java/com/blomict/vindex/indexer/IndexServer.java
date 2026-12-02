@@ -11,9 +11,11 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A c2sp.org/tlog-vindex server: follows an input log, publishes each new index state to its output
@@ -22,8 +24,12 @@ import java.util.concurrent.Executors;
  * <p>It serves {@code /keys} and {@code /values} at its root, and its output log as a
  * c2sp.org/tlog-tiles log under {@code /output/}. Input log checkpoints must satisfy the input
  * client's policy and be consistent with every checkpoint seen before; entries are verified against
- * them before they are indexed. The output log is kept in memory: a restarted server starts a new
- * output log, which clients and auditors see as a different history.
+ * them before they are indexed.
+ *
+ * <p>Given a directory, the server keeps its output log there and continues it after a restart: it
+ * replays the input log up to its last published state and serves again only if the replay
+ * reproduces that state exactly. Without one, the output log lives in memory, and a restarted
+ * server starts a new history, which clients and auditors see as a fork.
  */
 public final class IndexServer implements AutoCloseable {
 
@@ -61,7 +67,17 @@ public final class IndexServer implements AutoCloseable {
     void published(IndexState state, long outputSize);
 
     /**
-     * Called when following the input log fails; the server retries after the poll interval.
+     * Called when a restarted server has reproduced its last published state and serves it again.
+     *
+     * @param state the state
+     * @param outputSize the output log's size
+     */
+    default void resumed(IndexState state, long outputSize) {}
+
+    /**
+     * Called when following the input log fails. The server retries after the poll interval, except
+     * after an {@link IllegalStateException}: the input log or the index is not what the published
+     * states say, and the server stops following it, serving what it has.
      *
      * @param error what failed
      */
@@ -83,12 +99,16 @@ public final class IndexServer implements AutoCloseable {
       LogClient input,
       IndexBuilder builder,
       NoteSigner outputSigner,
+      @Nullable Path outputDirectory,
       InetSocketAddress address,
       Options options,
       Listener listener)
       throws IOException {
     this.input = input;
-    this.output = new OutputLog(outputSigner);
+    this.output =
+        outputDirectory == null
+            ? new OutputLog(outputSigner)
+            : OutputLog.open(outputSigner, outputDirectory);
     this.service = new IndexService(builder, output, options.pageSize(), options.maxPrefixKeys());
     this.options = options;
     this.listener = listener;
@@ -104,21 +124,25 @@ public final class IndexServer implements AutoCloseable {
    * @param input the input log, with its checkpoint policy
    * @param builder an index with nothing published yet, over the input client's log
    * @param outputSigner the output log's key; its name is the output log's origin
+   * @param outputDirectory where to keep the output log, or null to keep it in memory only
    * @param address where to listen
    * @param options tuning
    * @param listener told about published states and errors
    * @return the running server
-   * @throws IOException if the address cannot be bound
+   * @throws IOException if the address cannot be bound, or the output log in the directory cannot
+   *     be read or does not verify with the signer's key
    */
   public static IndexServer start(
       LogClient input,
       IndexBuilder builder,
       NoteSigner outputSigner,
+      @Nullable Path outputDirectory,
       InetSocketAddress address,
       Options options,
       Listener listener)
       throws IOException {
-    IndexServer server = new IndexServer(input, builder, outputSigner, address, options, listener);
+    IndexServer server =
+        new IndexServer(input, builder, outputSigner, outputDirectory, address, options, listener);
     server.http.setExecutor(server.executor);
     server.http.createContext("/", exchange -> respond(server.service, exchange));
     server.http.start();
@@ -132,11 +156,16 @@ public final class IndexServer implements AutoCloseable {
       try {
         Checkpoint latest =
             previous == null ? input.fetchCheckpoint() : input.fetchConsistentCheckpoint(previous);
-        IndexSnapshot snapshot = service.sync(input.tree(latest));
+        IndexService.Synced synced = service.sync(input.tree(latest));
         previous = latest;
-        if (snapshot != null) {
-          listener.published(snapshot.state(), output.size());
+        if (synced != null && synced.resumed()) {
+          listener.resumed(synced.snapshot().state(), output.size());
+        } else if (synced != null) {
+          listener.published(synced.snapshot().state(), output.size());
         }
+      } catch (IllegalStateException e) {
+        listener.failed(e);
+        return;
       } catch (IOException | RuntimeException e) {
         if (closed) {
           return;

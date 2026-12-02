@@ -81,11 +81,14 @@ glasshouse audit --output-log https://index.example/output/ --output-log-key VKE
 
 `glasshouse serve` runs an index of your own. It follows an input log, verifying every
 checkpoint and entry, publishes each new state to an output log signed with a key from
-`glasshouse keygen`, and serves `/keys`, `/values` and the output log under `/output/`:
+`glasshouse keygen`, and serves `/keys`, `/values` and the output log under `/output/`. With
+`--output-dir` it also writes the output log to disk as a static tiled log, and after a restart
+it replays the input log and continues only if it reproduces its own last state exactly:
 
 ```
 glasshouse keygen --name example.com/my-index --out output.key
-glasshouse serve --input-log https://log.example/ --input-log-key VKEY --output-key-file output.key
+glasshouse serve --input-log https://log.example/ --input-log-key VKEY \
+    --output-key-file output.key --output-dir output-log
 ```
 
 ## Design
@@ -148,6 +151,8 @@ against independent implementations and against itself:
   HTTP, and every HTTP probe the spec's conformance harness documents (malformed and repeated
   parameters, percent-encoding, `+` as a plus sign, the 400, 404, 413 and 503 cases) has a test.
   Output log checkpoints are signed exactly as Go's `golang.org/x/mod/sumdb/note` signs them.
+  Restart tests check that a server continues one history the auditor accepts, and refuses to
+  continue when the input log forked or the mapping function or start index changed.
 - **Wycheproof.** All 383 Ed25519 and ML-DSA-44 verification vectors give the same verdict in
   the JDK as in Go, including the 29 Ed25519 edge cases where implementations are allowed to
   differ.
@@ -165,7 +170,7 @@ against independent implementations and against itself:
   and at least 95% line and 90% branch coverage per module. CI runs on Linux and Windows with
   pinned actions.
 
-496 tests in total.
+507 tests in total.
 
 ## Status and roadmap
 
@@ -180,7 +185,7 @@ against independent implementations and against itself:
 - [x] Indexer: building states and proving key, prefix and value lookups
 - [x] Index server: a signed output log and the HTTP endpoints, `glasshouse serve`
 - [ ] A run of the spec's conformance harness (the `hammer`) against `glasshouse serve`
-- [ ] A persistent output log, so that a restarted server continues its history
+- [x] A persistent output log, so that a restarted server continues its history
 - [ ] Live interop demo: the reference `vindexd` server indexing the Android log by package name
 - [ ] Running an operator's WebAssembly mapping function on the JVM, for indexes whose mapping
       function has no prose definition

@@ -51,8 +51,11 @@ class ServeCommandTest {
         .substring("input-log ".length());
   }
 
+  private volatile ByteArrayOutputStream liveOut = new ByteArrayOutputStream();
+
   private int run(Consumer<IndexServer> serving, String... args) {
     ByteArrayOutputStream outBytes = new ByteArrayOutputStream();
+    liveOut = outBytes;
     ByteArrayOutputStream errBytes = new ByteArrayOutputStream();
     int code =
         Glasshouse.run(
@@ -308,5 +311,50 @@ class ServeCommandTest {
             "500");
     assertEquals(Glasshouse.OK, code, out + err);
     assertTrue(out.contains("[ ok ] state 0: input entries [500, 3000)"), out);
+  }
+
+  /** Waits until the running command has printed a text. */
+  private void awaitOutput(String text) {
+    for (int i = 0; i < 600; i++) {
+      if (liveOut.toString(StandardCharsets.UTF_8).contains(text)) {
+        return;
+      }
+      try {
+        Thread.sleep(50);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new AssertionError(e);
+      }
+    }
+    throw new AssertionError("never printed " + text);
+  }
+
+  @Test
+  void continuesItsOutputLogAfterARestart() {
+    keygen();
+    String[] args = {
+      "serve",
+      "--input-log",
+      input.url(),
+      "--input-log-key",
+      inputKey(),
+      "--output-key-file",
+      dir.resolve("output.key").toString(),
+      "--output-dir",
+      dir.resolve("output").toString(),
+      "--listen",
+      "127.0.0.1:0",
+      "--poll-ms",
+      "10"
+    };
+    assertEquals(Glasshouse.OK, run(ServeCommandTest::awaitState, args), out + err);
+    assertTrue(out.contains("[ ok ] state 0: input entries [0, 3000)"), out);
+    assertTrue(Files.exists(dir.resolve("output/checkpoint")));
+    assertEquals(Glasshouse.OK, run(server -> awaitOutput("reproduced"), args), out + err);
+    assertTrue(
+        out.contains(
+            "[ ok ] state 0 reproduced from the input log; serving it again: input entries [0,"
+                + " 3000)"),
+        out);
   }
 }

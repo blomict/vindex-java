@@ -3,6 +3,7 @@ package com.blomict.vindex.indexer;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.blomict.vindex.client.CheckpointPolicy;
@@ -13,10 +14,14 @@ import com.blomict.vindex.tiles.TiledTree;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class OutputLogTest {
 
@@ -65,7 +70,7 @@ class OutputLogTest {
   }
 
   @Test
-  void refusesTilesNoCheckpointCovers() {
+  void refusesTilesNoCheckpointCovers() throws IOException {
     OutputLog log = new OutputLog(SIGNER);
     for (int i = 0; i < 300; i++) {
       log.append(entry(i));
@@ -79,11 +84,72 @@ class OutputLogTest {
   }
 
   @Test
-  void provesTheLatestEntryWithEachAppend() {
+  void provesTheLatestEntryWithEachAppend() throws IOException {
     OutputLog log = new OutputLog(SIGNER);
     log.append(entry(0));
     byte[] proof = log.append(entry(1)).tlogProof();
     String text = new String(proof, StandardCharsets.UTF_8);
     assertTrue(text.startsWith("c2sp.org/tlog-proof@v1\nextra c3RhdGUgMQo=\nindex 1\n"), text);
+  }
+
+  /** A static tlog-tiles directory, read only through its files. */
+  private static TiledTree onDisk(Path directory, Checkpoint checkpoint) {
+    return TiledTree.of(
+        checkpoint,
+        tile -> {
+          try {
+            return Files.readAllBytes(directory.resolve(tile.path()));
+          } catch (NoSuchFileException e) {
+            throw new FileNotFoundException(tile.path());
+          }
+        });
+  }
+
+  @Test
+  void persistsAStaticLogThatReopensIntact(@TempDir Path directory) throws IOException {
+    OutputLog log = OutputLog.open(SIGNER, directory);
+    assertEquals(0, log.size());
+    assertNull(log.latest());
+    assertNull(log.lastEntry());
+    CheckpointPolicy policy =
+        CheckpointPolicy.builder("example.com/output").logKey(SIGNER.verifierKey()).build();
+    List<Checkpoint> checkpoints = new ArrayList<>();
+    for (int i = 0; i < 520; i++) {
+      checkpoints.add(policy.verify(log.append(entry(i)).checkpoint()));
+    }
+    // Every checkpoint ever published is still proven by the files on disk.
+    for (Checkpoint checkpoint : checkpoints) {
+      TiledTree tree = onDisk(directory, checkpoint);
+      List<byte[]> last = tree.readEntries((checkpoint.size() - 1) / 256);
+      assertArrayEquals(entry((int) checkpoint.size() - 1), last.get(last.size() - 1));
+      assertTrue(tree.verifyConsistency(checkpoints.get(0)).isValid());
+    }
+    OutputLog reopened = OutputLog.open(SIGNER, directory);
+    assertEquals(520, reopened.size());
+    assertArrayEquals(log.checkpoint(), reopened.checkpoint());
+    assertArrayEquals(entry(519), reopened.lastEntry());
+    assertArrayEquals(
+        Objects.requireNonNull(log.latest()).tlogProof(),
+        Objects.requireNonNull(reopened.latest()).tlogProof());
+    reopened.append(entry(520));
+    assertEquals(521, policy.verify(Objects.requireNonNull(reopened.checkpoint())).size());
+    assertEquals(
+        List.of(),
+        List.of(Objects.requireNonNull(directory.toFile().list((d, n) -> n.startsWith(".tmp")))));
+  }
+
+  @Test
+  void refusesALogItCannotVerify(@TempDir Path directory) throws IOException {
+    OutputLog log = OutputLog.open(SIGNER, directory);
+    for (int i = 0; i < 3; i++) {
+      log.append(entry(i));
+    }
+    NoteSigner other = NoteSigner.generate("example.com/output");
+    assertThrows(IOException.class, () -> OutputLog.open(other, directory));
+    Path bundle = directory.resolve("tile/entries/000.p/3");
+    byte[] data = Files.readAllBytes(bundle);
+    data[data.length - 2] ^= 1;
+    Files.write(bundle, data);
+    assertThrows(IOException.class, () -> OutputLog.open(SIGNER, directory));
   }
 }

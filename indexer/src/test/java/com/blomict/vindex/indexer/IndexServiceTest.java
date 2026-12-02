@@ -34,7 +34,7 @@ class IndexServiceTest {
             new OutputLog(signer),
             16,
             50);
-    assertEquals(3000, Objects.requireNonNull(service.sync(input)).state().inputSize());
+    assertEquals(3000, Objects.requireNonNull(service.sync(input)).snapshot().state().inputSize());
     assertNull(service.sync(input), "nothing new");
     empty =
         new IndexService(

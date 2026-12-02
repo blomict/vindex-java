@@ -2,9 +2,13 @@ package com.blomict.vindex.indexer;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.blomict.vindex.auditor.FirstFieldPerLine;
 import com.blomict.vindex.auditor.IndexAuditor;
+import com.blomict.vindex.auditor.MapFunction;
 import com.blomict.vindex.auditor.WhitespaceFields;
 import com.blomict.vindex.client.CheckpointPolicy;
 import com.blomict.vindex.client.HttpTileReader;
@@ -25,14 +29,18 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** The server end to end: Glasshouse's own verifying client and auditor check what it serves. */
 class IndexServerTest {
@@ -67,6 +75,13 @@ class IndexServerTest {
           }
         });
     inputServer.start();
+    server = startServer(null, new WhitespaceFields());
+  }
+
+  private final BlockingQueue<IndexState> resumed = new LinkedBlockingQueue<>();
+
+  private IndexServer startServer(@Nullable Path directory, MapFunction mapFunction)
+      throws IOException {
     CheckpointPolicy policy =
         CheckpointPolicy.builder(Fixtures.INPUT_ORIGIN).logKey(Fixtures.key("input-log")).build();
     LogClient input =
@@ -76,24 +91,76 @@ class IndexServerTest {
                 List.of(
                     URI.create(
                         "http://127.0.0.1:" + inputServer.getAddress().getPort() + "/input/"))));
-    server =
-        IndexServer.start(
-            input,
-            IndexBuilder.create(Fixtures.INPUT_ORIGIN, 0, new WhitespaceFields()),
-            signer,
-            new InetSocketAddress(InetAddress.getLoopbackAddress(), 0),
-            new IndexServer.Options(16, 1000, Duration.ofMillis(20)),
-            new IndexServer.Listener() {
-              @Override
-              public void published(IndexState state, long outputSize) {
-                published.add(state);
-              }
+    return IndexServer.start(
+        input,
+        IndexBuilder.create(Fixtures.INPUT_ORIGIN, 0, mapFunction),
+        signer,
+        directory,
+        new InetSocketAddress(InetAddress.getLoopbackAddress(), 0),
+        new IndexServer.Options(16, 1000, Duration.ofMillis(20)),
+        new IndexServer.Listener() {
+          @Override
+          public void published(IndexState state, long outputSize) {
+            published.add(state);
+          }
 
-              @Override
-              public void failed(Exception error) {
-                failures.add(error);
-              }
-            });
+          @Override
+          public void resumed(IndexState state, long outputSize) {
+            resumed.add(state);
+          }
+
+          @Override
+          public void failed(Exception error) {
+            failures.add(error);
+          }
+        });
+  }
+
+  @Test
+  void continuesItsOutputLogAfterARestart(@TempDir Path directory) throws Exception {
+    server.close();
+    server = startServer(directory, new WhitespaceFields());
+    assertEquals(1000, next().inputSize());
+    inputCheckpoint = "logs/input/checkpoint";
+    assertEquals(3000, next().inputSize());
+    server.close();
+    server = startServer(directory, new WhitespaceFields());
+    IndexState state = resumed.poll(30, TimeUnit.SECONDS);
+    assertEquals(3000, Objects.requireNonNull(state, "resumed").inputSize());
+    HttpResponse<String> checkpoint =
+        HttpClient.newHttpClient()
+            .send(
+                HttpRequest.newBuilder(server.url().resolve("output/checkpoint")).build(),
+                HttpResponse.BodyHandlers.ofString());
+    assertTrue(
+        checkpoint.body().startsWith("example.com/glasshouse-output\n2\n"), checkpoint.body());
+    assertEquals(List.of(), List.copyOf(failures));
+  }
+
+  @Test
+  void stopsFollowingWhenItCannotReproduceItsState(@TempDir Path directory) throws Exception {
+    server.close();
+    server = startServer(directory, new WhitespaceFields());
+    next();
+    server.close();
+    failures.clear();
+    server = startServer(directory, new FirstFieldPerLine());
+    Exception failure = failures.poll(30, TimeUnit.SECONDS);
+    assertTrue(failure instanceof IllegalStateException, String.valueOf(failure));
+    assertNull(failures.poll(300, TimeUnit.MILLISECONDS), "the follower stopped");
+  }
+
+  @Test
+  void validatesItsOptions() {
+    Duration second = Duration.ofSeconds(1);
+    assertThrows(IllegalArgumentException.class, () -> new IndexServer.Options(0, 1, second));
+    assertThrows(IllegalArgumentException.class, () -> new IndexServer.Options(1, 0, second));
+    assertThrows(
+        IllegalArgumentException.class, () -> new IndexServer.Options(1, 1, Duration.ZERO));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new IndexServer.Options(1, 1, Duration.ofSeconds(-1)));
+    assertEquals(1000, IndexServer.Options.DEFAULTS.pageSize());
   }
 
   @AfterEach

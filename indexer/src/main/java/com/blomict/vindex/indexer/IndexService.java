@@ -3,15 +3,22 @@ package com.blomict.vindex.indexer;
 import com.blomict.vindex.codec.MalformedEncodingException;
 import com.blomict.vindex.codec.StrictDecimal;
 import com.blomict.vindex.index.CanonicalKey;
+import com.blomict.vindex.index.IndexState;
+import com.blomict.vindex.index.IndexVerificationException;
 import com.blomict.vindex.index.LookupMode;
+import com.blomict.vindex.merkle.ProofVerifier;
+import com.blomict.vindex.merkle.Verification;
+import com.blomict.vindex.note.Checkpoint;
 import com.blomict.vindex.tiles.TileId;
 import com.blomict.vindex.tiles.TiledTree;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -85,27 +92,83 @@ final class IndexService {
   }
 
   /**
+   * The outcome of a sync.
+   *
+   * @param snapshot the state now served
+   * @param resumed whether the state was already published, before a restart, rather than new
+   */
+  record Synced(IndexSnapshot snapshot, boolean resumed) {}
+
+  /**
    * Indexes the input log up to the tree's checkpoint and publishes a state, if the log grew.
    *
-   * @return the new state's snapshot, or null if there is nothing new
+   * <p>If the output log already has states from before a restart, the first sync instead replays
+   * the input log up to the last state and checks that it reproduces that state exactly.
+   *
+   * @return the state now served, or null if there is nothing new
+   * @throws IllegalStateException if the input log is inconsistent with the last published state,
+   *     or replaying it does not reproduce that state: the server must not continue
    */
-  synchronized @Nullable IndexSnapshot sync(TiledTree input) throws IOException {
+  synchronized @Nullable Synced sync(TiledTree input) throws IOException {
+    if (current == null && output.size() > 0) {
+      return resume(input);
+    }
     long size = input.checkpoint().size();
     long indexed = builder.inputSize();
     if (size < indexed || (size == indexed && current != null)) {
       return null;
     }
-    while (builder.inputSize() < size) {
-      long next = builder.inputSize();
-      List<byte[]> bundle = input.readEntries(next / TileId.FULL_WIDTH);
-      for (int i = (int) (next % TileId.FULL_WIDTH); i < bundle.size(); i++) {
-        builder.append(bundle.get(i));
-      }
-    }
+    indexUpTo(input, size);
     IndexSnapshot snapshot = builder.publish(input.checkpoint().rootHash());
     OutputLog.Published published = output.append(snapshot.stateEntry());
     current = new Current(snapshot, published.tlogProof());
-    return snapshot;
+    return new Synced(snapshot, false);
+  }
+
+  private @Nullable Synced resume(TiledTree input) throws IOException {
+    byte[] lastEntry = Objects.requireNonNull(output.lastEntry());
+    IndexState last;
+    try {
+      last = IndexState.parse(lastEntry);
+    } catch (IndexVerificationException e) {
+      throw new IllegalStateException("the output log's last entry is not an index state", e);
+    }
+    long size = last.inputSize();
+    Checkpoint latest = input.checkpoint();
+    if (latest.size() < size) {
+      return null;
+    }
+    Verification consistency =
+        ProofVerifier.verifyConsistency(
+            size, latest.size(), input.consistencyProof(size), last.inputRoot(), latest.rootHash());
+    if (!consistency.isValid()) {
+      throw new IllegalStateException(
+          "the input log is inconsistent with the last published state, at size " + size);
+    }
+    if (builder.inputSize() > size) {
+      throw new IllegalStateException("the last published state starts after its own size");
+    }
+    indexUpTo(input, size);
+    IndexSnapshot snapshot = builder.publish(last.inputRoot());
+    if (!Arrays.equals(snapshot.stateEntry(), lastEntry)) {
+      throw new IllegalStateException(
+          "replaying the input log does not reproduce the last published state;"
+              + " were the mapping function, input origin or start index changed?");
+    }
+    current = new Current(snapshot, Objects.requireNonNull(output.latest()).tlogProof());
+    return new Synced(snapshot, true);
+  }
+
+  private void indexUpTo(TiledTree input, long size) throws IOException {
+    while (builder.inputSize() < size) {
+      long next = builder.inputSize();
+      List<byte[]> bundle = input.readEntries(next / TileId.FULL_WIDTH);
+      for (int i = (int) (next % TileId.FULL_WIDTH);
+          i < bundle.size() && builder.inputSize() < size;
+          i++) {
+        builder.append(bundle.get(i));
+      }
+    }
   }
 
   Response handle(String method, String path, @Nullable String rawQuery) {

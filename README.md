@@ -11,6 +11,22 @@ the draft **verifiable index** spec (`tlog-vindex`): searching a log with a proo
 is complete, and auditing that the index itself was built honestly. I found no other Java
 implementation of that spec.
 
+## Install
+
+Glasshouse needs Java 25. Download `glasshouse-<version>.zip` from the
+[latest release](https://github.com/blomict/vindex-java/releases/latest), unzip it, and run
+`bin/glasshouse` (`bin\glasshouse.bat` on Windows).
+
+Every release is built by GitHub Actions from its tag and comes with a signed build provenance
+attestation. To check that a zip is exactly what the workflow built from this repository:
+
+```
+gh attestation verify glasshouse-0.1.0.zip --repo blomict/vindex-java
+```
+
+The build is reproducible, so `./gradlew :cli:distZip` on the release tag gives a zip with the
+same SHA-256 as the one in the release's `SHA256SUMS`.
+
 ## Try it
 
 Verify Google's live [Android Mainline Modules Transparency Log](https://developers.google.com/android/binary_transparency/mainline_modules/overview)
@@ -170,7 +186,7 @@ against independent implementations and against itself:
   and at least 95% line and 90% branch coverage per module. CI runs on Linux and Windows with
   pinned actions.
 
-507 tests in total.
+508 tests in total.
 
 ## Status and roadmap
 
@@ -186,6 +202,7 @@ against independent implementations and against itself:
 - [x] Index server: a signed output log and the HTTP endpoints, `glasshouse serve`
 - [ ] A run of the spec's conformance harness (the `hammer`) against `glasshouse serve`
 - [x] A persistent output log, so that a restarted server continues its history
+- [x] Reproducible releases with signed build provenance
 - [ ] Live interop demo: the reference `vindexd` server indexing the Android log by package name
 - [ ] Running an operator's WebAssembly mapping function on the JVM, for indexes whose mapping
       function has no prose definition

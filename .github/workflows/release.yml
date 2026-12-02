@@ -1,0 +1,90 @@
+name: Release
+
+# Pushing a tag v<version> builds, tests and publishes that version: the glasshouse distribution,
+# its SHA-256 checksum, and a signed SLSA build provenance attestation that ties the zip to this
+# workflow run and commit.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build, attest and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write          # create the GitHub release
+      id-token: write          # sign the provenance with a Sigstore certificate
+      attestations: write      # store the attestation
+      artifact-metadata: write # record the attested artifact
+    steps:
+      # Actions are pinned to full commit SHAs; Dependabot keeps them current.
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          validate-wrappers: true
+          # A release is built from scratch, never from a cache another run wrote.
+          cache-disabled: true
+
+      - name: Check that the tag matches the version
+        shell: bash
+        run: |
+          version="$(sed -n 's/^version=//p' gradle.properties)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match version $version in gradle.properties"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build, test and package
+        shell: bash
+        run: ./gradlew build :cli:distZip --stacktrace
+
+      - name: Checksum
+        shell: bash
+        working-directory: cli/build/distributions
+        run: sha256sum "glasshouse-$VERSION.zip" | tee SHA256SUMS
+
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: cli/build/distributions/glasshouse-${{ env.VERSION }}.zip
+
+      - name: Extract the release notes
+        shell: bash
+        run: |
+          awk -v heading="## $VERSION" '
+            $0 == heading || index($0, heading " ") == 1 { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "::error::CHANGELOG.md has no section for $VERSION"
+            exit 1
+          fi
+
+      - name: Publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "cli/build/distributions/glasshouse-$VERSION.zip" \
+            cli/build/distributions/SHA256SUMS \
+            --title "Glasshouse $VERSION" \
+            --notes-file release-notes.md \
+            --verify-tag

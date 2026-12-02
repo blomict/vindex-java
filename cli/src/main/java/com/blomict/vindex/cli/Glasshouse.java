@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.io.UncheckedIOException;
+import java.lang.module.ModuleDescriptor;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -124,6 +125,9 @@ public final class Glasshouse {
             Generate an Ed25519 key for an output log named NAME, write its private key to
             FILE (which must not exist), and print its verifier key.
 
+        glasshouse version
+            Print the version.
+
       Exit codes: 0 verified, 1 verification failed, 2 usage error, 3 log unreachable.
       """;
 
@@ -158,6 +162,10 @@ public final class Glasshouse {
     }
     if (List.of("help", "--help", "-h").contains(args[0])) {
       printLines(out, USAGE_TEXT);
+      return OK;
+    }
+    if (List.of("version", "--version").contains(args[0])) {
+      out.println("glasshouse " + version());
       return OK;
     }
     Glasshouse glasshouse = new Glasshouse(out);
@@ -360,6 +368,12 @@ public final class Glasshouse {
       // not text
     }
     return "base64:" + Base64.getEncoder().encodeToString(data);
+  }
+
+  /** The release version recorded in the module descriptor, or "development" without one. */
+  static String version() {
+    ModuleDescriptor descriptor = Glasshouse.class.getModule().getDescriptor();
+    return descriptor == null ? "development" : descriptor.rawVersion().orElse("development");
   }
 
   /** Prints text line by line, so every line ends with the platform's line separator. */

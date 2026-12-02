@@ -4,7 +4,7 @@ plugins {
 }
 
 dependencies {
-    implementation(project(":client"))
+    implementation(project(":index"))
 }
 
 application {
@@ -17,5 +17,7 @@ sourceSets {
     test {
         // Reuse the snapshot of the live Android log instead of committing a second copy.
         resources.srcDir("../client/src/test/resources")
+        // ...and the responses verified by the Go reference index client.
+        resources.srcDir("../index/src/test/resources")
     }
 }

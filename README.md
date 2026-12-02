@@ -1,6 +1,8 @@
 # Glasshouse (`vindex-java`)
 
 [![CI](https://github.com/blomict/vindex-java/actions/workflows/ci.yml/badge.svg)](https://github.com/blomict/vindex-java/actions/workflows/ci.yml)
+[![Conformance](https://github.com/blomict/vindex-java/actions/workflows/conformance.yml/badge.svg)](https://github.com/blomict/vindex-java/actions/workflows/conformance.yml)
+[![Release](https://img.shields.io/github/v/release/blomict/vindex-java)](https://github.com/blomict/vindex-java/releases/latest)
 
 A Java client for **transparency logs**: append-only public ledgers whose operators cannot
 quietly change history, show different users different contents, or hide entries. Glasshouse
@@ -163,6 +165,11 @@ against independent implementations and against itself:
   pages are byte for byte the responses built with the reference trie and accepted by the
   reference client. Random lookups are also checked by Glasshouse's own verifying client against
   a brute-force answer.
+- **The spec's conformance harness.** On every change and weekly, CI runs the spec's own
+  black-box test for index servers, the `hammer`, against `glasshouse serve`
+  ([`tools/conformance`](tools/conformance)). It writes its own input log, computes every answer
+  with an independent oracle, verifies thousands of lookups and the output log, and probes the
+  HTTP error handling; one violation fails the build.
 - **End to end.** `glasshouse serve` is checked by Glasshouse's own `lookup` and `audit` over
   HTTP, and every HTTP probe the spec's conformance harness documents (malformed and repeated
   parameters, percent-encoding, `+` as a plus sign, the 400, 404, 413 and 503 cases) has a test.
@@ -188,7 +195,9 @@ against independent implementations and against itself:
 
 508 tests in total.
 
-## Status and roadmap
+## Status
+
+Complete for the current draft of the spec:
 
 - [x] RFC 6962 Merkle proofs
 - [x] Signed notes, checkpoints, Ed25519 and post-quantum ML-DSA-44 cosignatures
@@ -200,12 +209,21 @@ against independent implementations and against itself:
 - [x] Clean-room auditor and `glasshouse audit`
 - [x] Indexer: building states and proving key, prefix and value lookups
 - [x] Index server: a signed output log and the HTTP endpoints, `glasshouse serve`
-- [ ] A run of the spec's conformance harness (the `hammer`) against `glasshouse serve`
 - [x] A persistent output log, so that a restarted server continues its history
+- [x] The spec's conformance harness, run against `glasshouse serve` in CI
 - [x] Reproducible releases with signed build provenance
-- [ ] Live interop demo: the reference `vindexd` server indexing the Android log by package name
-- [ ] Running an operator's WebAssembly mapping function on the JVM, for indexes whose mapping
-      function has no prose definition
+
+Deliberately out of scope:
+
+- **Running an operator's WebAssembly mapping function.** The reference server distributes its
+  mapping function as WebAssembly. Glasshouse implements mapping functions from their prose
+  definitions instead, as the spec's design notes ask of clean-room auditors: an auditor that
+  ran the operator's own bytecode would share any bug or backdoor in it, and could not catch it.
+- **Production storage.** The index lives in memory, with the output log on disk; the reference
+  server's database-backed storage is for logs of billions of entries.
+
+`tlog-vindex` is a draft, so the formats may still change; the conformance workflow runs weekly
+to notice when they do.
 
 ## Building
 

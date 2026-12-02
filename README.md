@@ -90,6 +90,7 @@ glasshouse audit --output-log https://index.example/output/ --output-log-key VKE
 | `client` | HTTP access with mirror failover, and a trust policy of log keys plus a witness quorum | c2sp.org/tlog-tiles |
 | `index` | Verifiable-index lookups over HTTP: prefix-tree proofs that a search result is complete, and paginated value logs | c2sp.org/tlog-vindex, tlog-proof |
 | `auditor` | A clean-room index auditor: replays the input log through an independent mapping function and checks every published state | c2sp.org/tlog-vindex |
+| `indexer` | Builds an index as a log grows, publishes its states, and answers key, prefix and value lookups with proofs | c2sp.org/tlog-vindex, tlog-proof |
 | `cli` | The `glasshouse` command: `demo`, `verify`, `lookup` and `audit` | — |
 
 Principles that run through all of it:
@@ -129,6 +130,11 @@ against independent implementations and against itself:
   under a key it does not contain, and a state that leaves one occurrence out. The auditor
   reproduces every honest root, also for an index that starts mid-log, and rejects each false
   index at exactly the false state.
+- **Byte-identical to the reference.** Over the same log, the indexer publishes exactly the
+  reference index's states, and its answers to 451 key and prefix lookups and all 846 values
+  pages are byte for byte the responses built with the reference trie and accepted by the
+  reference client. Random lookups are also checked by Glasshouse's own verifying client against
+  a brute-force answer.
 - **Wycheproof.** All 383 Ed25519 and ML-DSA-44 verification vectors give the same verdict in
   the JDK as in Go, including the 29 Ed25519 edge cases where implementations are allowed to
   differ.
@@ -137,15 +143,16 @@ against independent implementations and against itself:
   and every one- to three-byte sequence (16.8 million, including overlong and truncated UTF-8),
   every unused-bit pattern of short base64, and every single-bit flip in Ed25519 signatures and
   timestamps (one bit per byte for ML-DSA-44).
-- **Mutation testing.** 56 security rules in the `note`, `tiles`, `client`, `index` and `auditor`
-  modules were broken on purpose, one at a time, to confirm a test catches each.
+- **Mutation testing.** 61 security and proof rules in the `note`, `tiles`, `client`, `index`,
+  `auditor` and `indexer` modules were broken on purpose, one at a time, to confirm a test catches
+  each.
 - **A live log.** The Android log above, with a snapshot of it committed as a regression
   fixture.
 - **Build gates.** Error Prone and NullAway (JSpecify) with warnings as errors, google-java-format,
   and at least 95% line and 90% branch coverage per module. CI runs on Linux and Windows with
   pinned actions.
 
-457 tests in total.
+471 tests in total.
 
 ## Status and roadmap
 
@@ -157,10 +164,12 @@ against independent implementations and against itself:
 - [x] Verifiable index verification: key, prefix and value-log proofs (`tlog-vindex`)
 - [x] Verifiable index HTTP client and `glasshouse lookup`
 - [x] Clean-room auditor and `glasshouse audit`
+- [x] Indexer: building states and proving key, prefix and value lookups
+- [ ] Index server: a signed output log and the HTTP endpoints, checked with the spec's
+      conformance harness (the `hammer`)
 - [ ] Live interop demo: the reference `vindexd` server indexing the Android log by package name
 - [ ] Running an operator's WebAssembly mapping function on the JVM, for indexes whose mapping
       function has no prose definition
-- [ ] Indexer and server, checked with the spec's conformance harness
 
 ## Building
 

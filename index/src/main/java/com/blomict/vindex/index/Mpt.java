@@ -135,7 +135,7 @@ final class Mpt {
     }
   }
 
-  private static byte[] uvarint(long value) {
+  static byte[] uvarint(long value) {
     byte[] buffer = new byte[10];
     int length = 0;
     long v = value;

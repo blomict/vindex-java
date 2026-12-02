@@ -1,16 +1,130 @@
 # Glasshouse (`vindex-java`)
 
-[![CI](https://github.com/blomict/vindex-java/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/blomict/vindex-java/actions/workflows/ci.yml)
+[![CI](https://github.com/blomict/vindex-java/actions/workflows/ci.yml/badge.svg)](https://github.com/blomict/vindex-java/actions/workflows/ci.yml)
 
-Java implementation of the draft C2SP `tlog-vindex` spec: verifying client, clean-room auditor
-and indexer.
+A Java client for **transparency logs**: append-only public ledgers whose operators cannot
+quietly change history, show different users different contents, or hide entries. Glasshouse
+checks every one of those promises cryptographically instead of trusting the operator.
 
-**Status:** early development. Nothing here is ready for production use.
+It implements the [C2SP](https://c2sp.org) specifications that modern logs are built on, and is
+working towards the draft **verifiable index** spec (`tlog-vindex`): searching a log, with a proof
+that the answer is complete. I found no other Java implementation of that spec.
 
-## Build
+## Try it
 
-Requires JDK 25.
+Verify Google's live [Android Mainline Modules Transparency Log](https://developers.google.com/android/binary_transparency/mainline_modules/overview)
+(JDK 25 required):
 
-```sh
+```
+./gradlew :cli:installDist
+cli/build/install/glasshouse/bin/glasshouse demo        # Windows: cli\build\install\glasshouse\bin\glasshouse.bat demo
+```
+
+```
+Android Mainline Modules Transparency Log, https://www.gstatic.com/android/binary_transparency/mainline/2026/02/
+[ ok ] pinned checkpoint of 2026-12-02 verified: 1398 entries
+[ ok ] signed by log     android.transparency.goog/mainline/modules/2026/1 (Ed25519)
+[ ok ] cosigned by witness staging.witness.transparency.goog/ring-any-bells (Ed25519, 2026-12-02T08:16:03Z)
+[ ok ] cosigned by witness staging.witness.transparency.goog/ring-any-bells (ML-DSA-44, post-quantum, 2026-12-02T08:16:03Z)
+[ ok ] cosigned by witness witness.navigli.sunlight.geomys.org (Ed25519, 2026-12-02T08:16:04Z)
+[ ok ] latest checkpoint accepted: signed by the log and cosigned by at least 2 witnesses
+[ ok ] no new entries since the pinned checkpoint, and the same root hash
+[ ok ] verified all 118 entries of the newest bundle against the checkpoint; the last ones:
+       #1395  com.google.mainline.go.primary version 373530000, APK SHA-256 9eeb5a67...
+       #1396  com.google.android.modulemetadata version 370442000, APK SHA-256 ef977ccc...
+       #1397  com.google.android.modulemetadata version 370442100, APK SHA-256 356898f7...
+```
+
+In one run it checks:
+
+- **Authenticity:** the log's Ed25519 signature on its latest checkpoint.
+- **No split views:** cosignatures from two independent witnesses, operated by Google and
+  Geomys, one of them post-quantum (ML-DSA-44). A witness only cosigns a checkpoint that is
+  consistent with everything it saw before, so a log cannot show different users different
+  histories.
+- **No rewritten history:** a consistency proof between a checkpoint pinned in this repository
+  and the live one.
+- **Real entries:** every entry of the newest bundle, each with an inclusion proof against the
+  checkpoint.
+
+`glasshouse verify` does the same for any c2sp.org/tlog-tiles log. With `--state FILE` it
+remembers the last checkpoint and fails with exit code 1 if the log ever rewrites it:
+
+```
+glasshouse verify --url https://log.example/ --log-key VKEY --witness VKEY --quorum 1 --state log.state
+```
+
+## Design
+
+| Module | What it does | Specifications |
+|---|---|---|
+| `codec` | Canonical decimal and base64: one encoding per value, nothing else accepted | — |
+| `merkle` | RFC 6962 hashing, inclusion and consistency proofs and their verification | RFC 6962, RFC 9162 |
+| `note` | Signed notes, checkpoints, Ed25519 signatures, Ed25519 and ML-DSA-44 cosignatures | c2sp.org/signed-note, tlog-checkpoint, tlog-cosignature |
+| `tiles` | Tile paths and entry bundles; proofs built from untrusted tiles and checked against a checkpoint | c2sp.org/tlog-tiles |
+| `client` | HTTP access with mirror failover, and a trust policy of log keys plus a witness quorum | c2sp.org/tlog-tiles |
+| `cli` | The `glasshouse` command | — |
+
+Principles that run through all of it:
+
+- **Untrusted input is parsed strictly.** Every encoding must be the canonical one. Lenient
+  parsers let two implementations disagree about the same bytes, and that disagreement is
+  exactly where attacks hide. Where Go's reference implementation is laxer than the spec (tile
+  levels above 63, the legacy `tile/data/` path, duplicate signatures), Glasshouse follows the
+  spec, and tests pin each difference.
+- **Verification fails closed, and the types prove it.** A `VerifiedNote` can only come from a
+  `NoteVerifier`, and a `Checkpoint` only from a `VerifiedNote`. Code holding a checkpoint knows it
+  was signed by a trusted key, as the spec requires.
+- **Nothing from the network is trusted until checked.** Forged tiles can make a proof fail but
+  never make a false claim pass. Response sizes are bounded after decompression, and redirects are
+  refused because the spec forbids them.
+- **No third-party runtime dependencies.** Ed25519 and ML-DSA-44 come from the JDK itself.
+
+## How it is verified
+
+The project's own tests are not enough evidence for cryptographic code, so the code is checked
+against independent implementations and against itself:
+
+- **Reference implementations.** Go test-vector generators in [`tools/`](tools) use the C2SP
+  reference code (`golang.org/x/mod/sumdb`, `filippo.io/torchwood`, Go's `crypto/ed25519` and
+  `crypto/mldsa`). Glasshouse matches them byte for byte: 1,174 Merkle proofs and 42 roots, every tile
+  of the spec's 70,000-entry example, and signed notes with every signature type.
+- **Wycheproof.** All 383 Ed25519 and ML-DSA-44 verification vectors give the same verdict in
+  the JDK as in Go, including the 29 Ed25519 edge cases where implementations are allowed to
+  differ.
+- **Exhaustive checks** where the input space allows: Go's definition of a Unicode space for
+  every code point, every unused-bit pattern of short base64, and every single-bit flip in
+  Ed25519 signatures and timestamps (one bit per byte for ML-DSA-44).
+- **Mutation testing.** 30 security rules in the `note`, `tiles` and `client` modules were broken
+  on purpose, one at a time, to confirm a test catches each.
+- **A live log.** The Android log above, with a snapshot of it committed as a regression
+  fixture.
+- **Build gates.** Error Prone and NullAway (JSpecify) with warnings as errors, google-java-format,
+  and at least 95% line and 90% branch coverage per module. CI runs on Linux and Windows with
+  pinned actions.
+
+319 tests in total.
+
+## Status and roadmap
+
+- [x] RFC 6962 Merkle proofs
+- [x] Signed notes, checkpoints, Ed25519 and post-quantum ML-DSA-44 cosignatures
+- [x] Tiled logs, from untrusted tiles
+- [x] HTTP client with a witness-quorum trust policy
+- [x] `glasshouse` command, verified against a live log
+- [ ] Verifiable index client: prefix-tree proofs that a search result is complete (`tlog-vindex`)
+- [ ] Clean-room auditor that rebuilds an index independently, running its map function
+      (WebAssembly) on the JVM
+- [ ] Indexer and server, checked with the spec's conformance harness
+
+## Building
+
+Requires JDK 25. Gradle is provided by the wrapper.
+
+```
 ./gradlew build
 ```
+
+## License
+
+Apache License 2.0.

@@ -1,0 +1,21 @@
+plugins {
+    id("vindex.java-conventions")
+    application
+}
+
+dependencies {
+    implementation(project(":client"))
+}
+
+application {
+    applicationName = "glasshouse"
+    mainModule = "com.blomict.vindex.cli"
+    mainClass = "com.blomict.vindex.cli.Glasshouse"
+}
+
+sourceSets {
+    test {
+        // Reuse the snapshot of the live Android log instead of committing a second copy.
+        resources.srcDir("../client/src/test/resources")
+    }
+}

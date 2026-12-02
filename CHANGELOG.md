@@ -3,6 +3,11 @@
 All notable changes to Glasshouse. Versions follow [Semantic Versioning](https://semver.org); before
 1.0, any minor version may change the API, as the `tlog-vindex` spec is itself a draft.
 
+## Unreleased
+
+- CI runs the spec's conformance harness, the `hammer`, against `glasshouse serve` on every
+  change and weekly.
+
 ## 0.1.0 (2026-12-02)
 
 The first release: a complete Java implementation of the draft C2SP verifiable index spec

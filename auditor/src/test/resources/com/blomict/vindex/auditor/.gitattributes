@@ -1,0 +1,2 @@
+# Signed checkpoints, tiles and entry bundles must keep their exact bytes.
+* -text

@@ -14,7 +14,14 @@ import org.jspecify.annotations.Nullable;
 final class Options {
 
   private static final Set<String> REPEATABLE =
-      Set.of("url", "log-key", "output-log-key", "witness");
+      Set.of(
+          "url",
+          "log-key",
+          "output-log-key",
+          "witness",
+          "input-log",
+          "output-log",
+          "input-log-key");
 
   private final Map<String, List<String>> values;
 
@@ -93,12 +100,16 @@ final class Options {
   }
 
   List<URI> urls() {
+    return urls("url");
+  }
+
+  List<URI> urls(String name) {
     List<URI> urls = new ArrayList<>();
-    for (String url : all("url")) {
+    for (String url : all(name)) {
       try {
         urls.add(URI.create(url));
       } catch (IllegalArgumentException e) {
-        throw new UsageException("--url is not a valid URL: " + url);
+        throw new UsageException("--" + name + " is not a valid URL: " + url);
       }
     }
     return urls;

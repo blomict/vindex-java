@@ -4,7 +4,7 @@ plugins {
 }
 
 dependencies {
-    implementation(project(":index"))
+    implementation(project(":auditor"))
 }
 
 application {
@@ -19,5 +19,7 @@ sourceSets {
         resources.srcDir("../client/src/test/resources")
         // ...and the responses verified by the Go reference index client.
         resources.srcDir("../index/src/test/resources")
+        // ...and the honest and false indexes written by tools/auditgen.
+        resources.srcDir("../auditor/src/test/resources")
     }
 }

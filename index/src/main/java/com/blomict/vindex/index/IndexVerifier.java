@@ -229,17 +229,11 @@ public final class IndexVerifier {
    * bits dictate, then fold the range from right to left.
    */
   static Hash valueLogRoot(List<Hash> olderRange, long preceding, List<Long> indices) {
-    List<Hash> range = new ArrayList<>(olderRange);
-    long count = preceding;
+    ValueLog log = ValueLog.resume(olderRange, preceding);
     for (long index : indices) {
-      Hash hash = Rfc6962.leafHash(uint64(index));
-      for (long c = count; (c & 1) == 1; c >>>= 1) {
-        hash = Rfc6962.nodeHash(range.remove(range.size() - 1), hash);
-      }
-      range.add(hash);
-      count++;
+      log.append(index);
     }
-    return fold(range);
+    return log.root();
   }
 
   private static Hash fold(List<Hash> range) {
@@ -248,14 +242,6 @@ public final class IndexVerifier {
       hash = Rfc6962.nodeHash(range.get(i), hash);
     }
     return hash;
-  }
-
-  private static byte[] uint64(long value) {
-    byte[] bytes = new byte[Long.BYTES];
-    for (int i = 0; i < bytes.length; i++) {
-      bytes[i] = (byte) (value >>> (56 - 8 * i));
-    }
-    return bytes;
   }
 
   /** The output log binding: a tlog-proof that the state entry is the output log's latest. */

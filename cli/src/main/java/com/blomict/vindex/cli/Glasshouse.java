@@ -87,6 +87,20 @@ public final class Glasshouse {
               --input-origin NAME   the origin of the log the index covers
               --entries N           list up to N newest entries per key (default 20)
 
+        glasshouse audit --output-log PREFIX --output-log-key VKEY
+                         --input-log PREFIX --input-log-key VKEY [options]
+            Audit a c2sp.org/tlog-vindex index: replay its input log through an independent
+            implementation of the mapping function, and check every state it published.
+              --output-log PREFIX   the index's output log URL prefix; repeat for mirrors
+              --output-log-key VKEY the output log's key; repeat to accept several
+              --witness VKEY        a trusted witness key for the output log; repeat for each
+              --quorum N            how many distinct witnesses must cosign (default 0)
+              --output-origin NAME  the output log's origin (default: the first key's name)
+              --input-log PREFIX    the input log's URL prefix; repeat for mirrors
+              --input-log-key VKEY  the input log's key; repeat to accept several
+              --input-origin NAME   the input log's origin (default: the first key's name)
+              --from N              the index's start index (default 0)
+
       Exit codes: 0 verified, 1 verification failed, 2 usage error, 3 log unreachable.
       """;
 
@@ -122,6 +136,7 @@ public final class Glasshouse {
         case "demo" -> glasshouse.demo(options);
         case "verify" -> glasshouse.verify(options);
         case "lookup" -> LookupCommand.run(options, out);
+        case "audit" -> AuditCommand.run(options, out);
         default -> throw new UsageException("unknown command: " + args[0]);
       };
     } catch (UsageException e) {

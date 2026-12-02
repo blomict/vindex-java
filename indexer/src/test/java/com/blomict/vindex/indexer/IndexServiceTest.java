@@ -6,10 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.blomict.vindex.auditor.WhitespaceFields;
 import com.blomict.vindex.client.CheckpointPolicy;
+import com.blomict.vindex.merkle.Rfc6962;
 import com.blomict.vindex.note.NoteSigner;
 import com.blomict.vindex.tiles.TiledTree;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -93,6 +97,13 @@ class IndexServiceTest {
     assertTrue(body.startsWith("c2sp.org/tlog-vindex-keys@v1\nproof "), body);
     assertEquals(Map.of("key", "a+b", "x", ""), IndexService.parseQuery("key=a+b&x"));
     assertEquals(Map.of("key", "a+b"), IndexService.parseQuery("key=a%2Bb"));
+    // Every hex digit, at the edges of each range, in both cases.
+    assertEquals(
+        Map.of("k", "09:AFaf~~"), IndexService.parseQuery("k=%30%39%3a%41%46%61%66%7e%7E"));
+    assertEquals(Map.of(), IndexService.parseQuery(""));
+    for (String malformed : List.of("k=%", "k=%4", "k=%g0", "k=%0G", "k=%/0", "k=1&k=1", "k=a b")) {
+      assertNull(IndexService.parseQuery(malformed), malformed);
+    }
   }
 
   @Test
@@ -143,5 +154,34 @@ class IndexServiceTest {
     assertEquals(404, status("/", null));
     assertEquals(404, status("/keys/", null));
     assertEquals(405, service.handle("POST", "/keys", "key=a").status());
+  }
+
+  @Test
+  void publishesAStateForAnEmptyInputLog() throws IOException {
+    NoteSigner inputSigner = NoteSigner.generate("example.com/empty-input");
+    CheckpointPolicy policy =
+        CheckpointPolicy.builder("example.com/empty-input")
+            .logKey(inputSigner.verifierKey())
+            .build();
+    byte[] signed =
+        inputSigner.sign(
+            "example.com/empty-input\n0\n"
+                + Base64.getEncoder().encodeToString(Rfc6962.EMPTY_ROOT.toBytes())
+                + "\n");
+    TiledTree emptyLog =
+        TiledTree.of(
+            policy.verify(signed),
+            tile -> {
+              throw new FileNotFoundException(tile.path());
+            });
+    IndexService fresh =
+        new IndexService(
+            IndexBuilder.create("example.com/empty-input", 0, new WhitespaceFields()),
+            new OutputLog(NoteSigner.generate("example.com/output")),
+            16,
+            50);
+    assertEquals(0, Objects.requireNonNull(fresh.sync(emptyLog)).snapshot().state().inputSize());
+    assertNull(fresh.sync(emptyLog), "nothing new");
+    assertEquals(200, fresh.handle("GET", "/keys", "key=a").status());
   }
 }

@@ -55,5 +55,13 @@ class ProofReaderTest {
         () -> new ProofReader(hex("ffffffffffffffffff01")).lengthPrefixed());
     assertThrows(IndexVerificationException.class, () -> new ProofReader(new byte[31]).hash());
     assertEquals(2, new ProofReader(hex("026162")).lengthPrefixed().length);
+    assertEquals(0, new ProofReader(hex("00")).lengthPrefixed().length);
+    // Two bytes too long, after the length byte itself: never padded with zeros.
+    assertThrows(
+        IndexVerificationException.class, () -> new ProofReader(hex("0361")).lengthPrefixed());
+    // A hash that starts after a varint and is one byte short.
+    ProofReader shortHash = new ProofReader(new byte[32]);
+    assertEquals(0, shortHash.uvarint());
+    assertThrows(IndexVerificationException.class, shortHash::hash);
   }
 }

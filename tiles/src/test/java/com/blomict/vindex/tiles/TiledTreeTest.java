@@ -213,6 +213,10 @@ class TiledTreeTest {
     assertThrows(IndexOutOfBoundsException.class, () -> tree.readEntries(-1));
     TiledTree empty = TiledTree.of(TestLogs.checkpoint(0), new MapReader(Map.of()));
     assertThrows(IndexOutOfBoundsException.class, () -> empty.readEntries(0));
+    // A log whose size is a multiple of 256 has no partial bundle after its last full one.
+    TiledTree full = TiledTree.of(TestLogs.checkpoint(256), new MapReader(TestLogs.tiles(256)));
+    assertEquals(256, full.readEntries(0).size());
+    assertThrows(IndexOutOfBoundsException.class, () -> full.readEntries(1));
   }
 
   @Test

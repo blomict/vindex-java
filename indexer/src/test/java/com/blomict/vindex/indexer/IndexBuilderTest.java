@@ -210,6 +210,7 @@ class IndexBuilderTest {
           () -> IndexBuilder.create(origin, 0, new WhitespaceFields()),
           origin);
     }
+    assertEquals(0, IndexBuilder.create("a log ~", 0, new WhitespaceFields()).inputSize());
     IndexBuilder builder = IndexBuilder.create(Fixtures.INPUT_ORIGIN, 0, e -> List.of("ok", "a b"));
     assertThrows(IllegalStateException.class, () -> builder.append(new byte[0]));
     assertEquals(0, builder.inputSize());

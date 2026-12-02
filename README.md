@@ -230,9 +230,28 @@ Unicode space for every code point; the auditor's word splitting compared with G
 overlong and truncated UTF-8); every unused-bit pattern of short base64; and every single-bit
 flip in Ed25519 signatures and timestamps (one bit per byte for ML-DSA-44).
 
-**Mutation testing.** Sixty-one security and proof rules in the `note`, `tiles`, `client`,
-`index`, `auditor` and `indexer` modules were deliberately broken, one at a time, to confirm that
-a test detects each fault.
+**Mutation testing.** [PIT](https://pitest.org), the standard mutation testing tool for Java,
+makes small changes to the production code of the eight library modules (inverted conditions,
+shifted boundaries, removed calls, altered return values) and checks that the tests detect each
+one. Of 1,455 mutants, 1,384 are detected:
+
+| Module | Detected | Score |
+|---|---|---|
+| `codec` | 30 of 30 | 100% |
+| `merkle` | 108 of 112 | 96% |
+| `note` | 207 of 215 | 96% |
+| `tiles` | 189 of 192 | 98% |
+| `client` | 40 of 42 | 95% |
+| `index` | 365 of 386 | 95% |
+| `auditor` | 133 of 141 | 94% |
+| `indexer` | 312 of 337 | 93% |
+| **Total** | **1,384 of 1,455** | **95%** |
+
+Many of the 71 surviving mutants are equivalent: they cannot change any result, such as a
+boundary on a byte value that no white space character starts with. Every survivor is listed in
+the report. Running `./gradlew pitest` reproduces these figures, and CI runs it weekly and
+publishes the reports. The `cli` module is excluded, because its tests start real servers; its
+behaviour is covered by the end-to-end tests above.
 
 **A live log.** The Android log shown above is verified directly, and a snapshot of it is
 committed as a regression fixture.
@@ -242,7 +261,7 @@ treated as errors, enforces google-java-format, and requires at least 95% line c
 branch coverage in every module. Continuous integration runs on Linux and Windows, with all
 GitHub Actions pinned to full commit hashes.
 
-The test suite contains 508 tests in total.
+The test suite contains 511 tests in total.
 
 ## Status
 
@@ -261,6 +280,7 @@ The implementation is complete for the current draft of the specification:
 - [x] A persistent output log, so that a restarted server continues its history
 - [x] The specification's conformance harness, run against `glasshouse serve` in CI
 - [x] Reproducible releases with signed build provenance
+- [x] Mutation testing with PIT, run weekly in CI
 
 The following are deliberately out of scope.
 

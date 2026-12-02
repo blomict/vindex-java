@@ -121,6 +121,12 @@ class StrictBase64Test {
   }
 
   @Test
+  void decodeFixedAcceptsAnExpectedLengthOfZero() {
+    assertArrayEquals(new byte[0], StrictBase64.decodeFixed("", 0));
+    assertThrows(MalformedEncodingException.class, () -> StrictBase64.decodeFixed("AA==", 0));
+  }
+
+  @Test
   void decodeFixedRejectsWrongLength() {
     String thirtyOneBytes = StrictBase64.encode(new byte[31]);
     String thirtyThreeBytes = StrictBase64.encode(new byte[33]);

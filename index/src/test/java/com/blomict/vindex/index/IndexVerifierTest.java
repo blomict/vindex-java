@@ -197,6 +197,18 @@ class IndexVerifierTest {
     for (Attack attack : attacks) {
       assertRejected(bytes(attack.body()), attack.target(), LookupMode.KEY, attack.message());
     }
+
+    // Exactly at the limit of 63 inclusion proof hashes, the response is not refused for its
+    // length: it fails later, because these hashes prove nothing.
+    int hashesStart = crypto.indexOf(indexLine + "\n") + indexLine.length() + 1;
+    int hashesEnd = crypto.indexOf("\n\n", hashesStart) + 1;
+    String atLimit =
+        crypto.substring(0, hashesStart) + (hash + "\n").repeat(63) + crypto.substring(hashesEnd);
+    IndexVerificationException e =
+        assertThrows(
+            IndexVerificationException.class,
+            () -> verifier.verifyKeys(bytes(atLimit), "golang.org/x/crypto", LookupMode.KEY));
+    assertFalse(String.valueOf(e.getMessage()).contains("too many"), e.getMessage());
   }
 
   @Test
@@ -316,6 +328,11 @@ class IndexVerifierTest {
         assertThrows(
             IndexVerificationException.class, () -> verifier.verifyValues(body, root, 0, 6));
     assertEquals("values response claims more older entries than fit", e.getMessage());
+    // The same with a later start index: entries before it cannot be older occurrences either.
+    IndexVerificationException fromOne =
+        assertThrows(
+            IndexVerificationException.class, () -> verifier.verifyValues(body, root, 1, 6));
+    assertEquals("values response claims more older entries than fit", fromOne.getMessage());
   }
 
   @Test

@@ -5,6 +5,11 @@ All notable changes to Glasshouse. Versions follow [Semantic Versioning](https:/
 
 ## Unreleased
 
+- A security policy (`SECURITY.md`) describing what counts as a vulnerability and how to report
+  one privately.
+- The Gradle wrapper verifies the SHA-256 digest of the Gradle distribution it downloads.
+- `tools/README.md` explains the reference generators, how to regenerate the test data, and why
+  their versions are pinned by hand.
 - Mutation testing with PIT (`./gradlew pitest`), run weekly in CI: 1,384 of 1,455 mutants in
   the eight library modules are detected. This replaces a figure for hand-made mutants that the
   repository could not reproduce. New tests close the gaps PIT found, among them the length prefix

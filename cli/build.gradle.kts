@@ -4,7 +4,7 @@ plugins {
 }
 
 dependencies {
-    implementation(project(":auditor"))
+    implementation(project(":indexer"))
 }
 
 application {

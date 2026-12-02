@@ -79,6 +79,15 @@ glasshouse audit --output-log https://index.example/output/ --output-log-key VKE
        the operator published a false state: entry 3 of the output log at this checkpoint is the evidence
 ```
 
+`glasshouse serve` runs an index of your own. It follows an input log, verifying every
+checkpoint and entry, publishes each new state to an output log signed with a key from
+`glasshouse keygen`, and serves `/keys`, `/values` and the output log under `/output/`:
+
+```
+glasshouse keygen --name example.com/my-index --out output.key
+glasshouse serve --input-log https://log.example/ --input-log-key VKEY --output-key-file output.key
+```
+
 ## Design
 
 | Module | What it does | Specifications |
@@ -90,8 +99,8 @@ glasshouse audit --output-log https://index.example/output/ --output-log-key VKE
 | `client` | HTTP access with mirror failover, and a trust policy of log keys plus a witness quorum | c2sp.org/tlog-tiles |
 | `index` | Verifiable-index lookups over HTTP: prefix-tree proofs that a search result is complete, and paginated value logs | c2sp.org/tlog-vindex, tlog-proof |
 | `auditor` | A clean-room index auditor: replays the input log through an independent mapping function and checks every published state | c2sp.org/tlog-vindex |
-| `indexer` | Builds an index as a log grows, publishes its states, and answers key, prefix and value lookups with proofs | c2sp.org/tlog-vindex, tlog-proof |
-| `cli` | The `glasshouse` command: `demo`, `verify`, `lookup` and `audit` | — |
+| `indexer` | An index server: follows a log, publishes each state to a signed output log, and answers key, prefix and value lookups with proofs over HTTP | c2sp.org/tlog-vindex, tlog-tiles, tlog-proof, signed-note |
+| `cli` | The `glasshouse` command: `demo`, `verify`, `lookup`, `audit`, `serve` and `keygen` | — |
 
 Principles that run through all of it:
 
@@ -135,6 +144,10 @@ against independent implementations and against itself:
   pages are byte for byte the responses built with the reference trie and accepted by the
   reference client. Random lookups are also checked by Glasshouse's own verifying client against
   a brute-force answer.
+- **End to end.** `glasshouse serve` is checked by Glasshouse's own `lookup` and `audit` over
+  HTTP, and every HTTP probe the spec's conformance harness documents (malformed and repeated
+  parameters, percent-encoding, `+` as a plus sign, the 400, 404, 413 and 503 cases) has a test.
+  Output log checkpoints are signed exactly as Go's `golang.org/x/mod/sumdb/note` signs them.
 - **Wycheproof.** All 383 Ed25519 and ML-DSA-44 verification vectors give the same verdict in
   the JDK as in Go, including the 29 Ed25519 edge cases where implementations are allowed to
   differ.
@@ -152,7 +165,7 @@ against independent implementations and against itself:
   and at least 95% line and 90% branch coverage per module. CI runs on Linux and Windows with
   pinned actions.
 
-471 tests in total.
+496 tests in total.
 
 ## Status and roadmap
 
@@ -165,8 +178,9 @@ against independent implementations and against itself:
 - [x] Verifiable index HTTP client and `glasshouse lookup`
 - [x] Clean-room auditor and `glasshouse audit`
 - [x] Indexer: building states and proving key, prefix and value lookups
-- [ ] Index server: a signed output log and the HTTP endpoints, checked with the spec's
-      conformance harness (the `hammer`)
+- [x] Index server: a signed output log and the HTTP endpoints, `glasshouse serve`
+- [ ] A run of the spec's conformance harness (the `hammer`) against `glasshouse serve`
+- [ ] A persistent output log, so that a restarted server continues its history
 - [ ] Live interop demo: the reference `vindexd` server indexing the Android log by package name
 - [ ] Running an operator's WebAssembly mapping function on the JVM, for indexes whose mapping
       function has no prose definition

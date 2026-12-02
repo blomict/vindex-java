@@ -259,7 +259,8 @@ committed as a regression fixture.
 **Build gates.** Every build runs Error Prone and NullAway (in JSpecify mode) with warnings
 treated as errors, enforces google-java-format, and requires at least 95% line coverage and 90%
 branch coverage in every module. Continuous integration runs on Linux and Windows, with all
-GitHub Actions pinned to full commit hashes.
+GitHub Actions pinned to full commit hashes and the Gradle distribution pinned to its SHA-256
+digest.
 
 The test suite contains 511 tests in total.
 
@@ -303,6 +304,10 @@ Building requires JDK 25. Gradle is provided by the wrapper.
 ```
 ./gradlew build
 ```
+
+## Reporting vulnerabilities
+
+Please report security problems privately, as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

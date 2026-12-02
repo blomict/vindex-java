@@ -34,6 +34,8 @@ dependencies {
 tasks.withType<JavaCompile>().configureEach {
     options.release = 25
     options.encoding = "UTF-8"
+    // Records the release version in module-info, where `glasshouse --version` reads it.
+    options.javaModuleVersion = provider { project.version.toString() }
     // Every javac and Error Prone warning fails the build.
     options.compilerArgs.addAll(listOf("-Xlint:all", "-Werror"))
     // Error Prone needs JDK internals; forking lets the plugin pass the required flags.
@@ -44,6 +46,13 @@ tasks.withType<JavaCompile>().configureEach {
         option("NullAway:OnlyNullMarked", "true")
         option("NullAway:JSpecifyMode", "true")
     }
+}
+
+// Reproducible archives: no timestamps, a fixed file order. Anyone who builds a release tag gets
+// a distribution with the same SHA-256 as the published one.
+tasks.withType<AbstractArchiveTask>().configureEach {
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
 }
 
 spotless {

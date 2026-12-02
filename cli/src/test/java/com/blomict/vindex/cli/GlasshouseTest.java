@@ -189,6 +189,14 @@ class GlasshouseTest {
   }
 
   @Test
+  void printsTheVersionFromTheModuleDescriptor() {
+    assertEquals(Glasshouse.OK, run("--version"));
+    assertEquals("glasshouse " + Glasshouse.version() + "\n", out);
+    assertEquals(Glasshouse.OK, run("version"));
+    assertTrue(out.matches("glasshouse (\\d+\\.\\d+\\.\\d+|development)\n"), out);
+  }
+
+  @Test
   void printsHelp() {
     assertEquals(Glasshouse.OK, run("help"));
     assertTrue(out.startsWith("Usage:"), out);

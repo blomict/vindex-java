@@ -95,11 +95,11 @@ public final class Glasshouse {
   /** Runs the command, returning its exit code. */
   static int run(String[] args, PrintStream out, PrintStream err) {
     if (args.length == 0) {
-      err.print(USAGE_TEXT);
+      printLines(err, USAGE_TEXT);
       return USAGE;
     }
     if (List.of("help", "--help", "-h").contains(args[0])) {
-      out.print(USAGE_TEXT);
+      printLines(out, USAGE_TEXT);
       return OK;
     }
     Glasshouse glasshouse = new Glasshouse(out);
@@ -203,7 +203,7 @@ public final class Glasshouse {
       byte[] data =
           tree.readEntries(entry / TileId.FULL_WIDTH).get((int) (entry % TileId.FULL_WIDTH));
       out.println(PASS + "entry " + entry + " is in the log:");
-      out.println(indent(printable(data)));
+      printable(data).lines().forEach(line -> out.println("       " + line));
     }
 
     if (state != null) {
@@ -299,8 +299,9 @@ public final class Glasshouse {
     return "base64:" + Base64.getEncoder().encodeToString(data);
   }
 
-  private static String indent(String text) {
-    return text.lines().map(line -> "       " + line).reduce((a, b) -> a + "\n" + b).orElse("");
+  /** Prints text line by line, so every line ends with the platform's line separator. */
+  private static void printLines(PrintStream stream, String text) {
+    text.lines().forEach(stream::println);
   }
 
   /** Replaces the state file atomically, so a crash never leaves a half-written checkpoint. */
@@ -324,7 +325,8 @@ public final class Glasshouse {
     StringBuilder message = new StringBuilder(String.valueOf(e.getMessage()));
     for (Throwable cause : e.getSuppressed()) {
       message
-          .append("\n  ")
+          .append(System.lineSeparator())
+          .append("  ")
           .append(cause.getClass().getSimpleName())
           .append(": ")
           .append(cause.getMessage());

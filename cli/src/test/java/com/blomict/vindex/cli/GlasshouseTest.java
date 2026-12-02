@@ -53,8 +53,9 @@ class GlasshouseTest {
             args,
             new PrintStream(outBytes, true, StandardCharsets.UTF_8),
             new PrintStream(errBytes, true, StandardCharsets.UTF_8));
-    out = outBytes.toString(StandardCharsets.UTF_8);
-    err = errBytes.toString(StandardCharsets.UTF_8);
+    // println ends lines with \r\n on Windows.
+    out = outBytes.toString(StandardCharsets.UTF_8).replace(System.lineSeparator(), "\n");
+    err = errBytes.toString(StandardCharsets.UTF_8).replace(System.lineSeparator(), "\n");
     return code;
   }
 

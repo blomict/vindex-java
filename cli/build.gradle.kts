@@ -23,3 +23,10 @@ sourceSets {
         resources.srcDir("../auditor/src/test/resources")
     }
 }
+
+// Not mutation tested: the command line is thin glue over the library modules, and its tests
+// start real HTTP servers, which makes PIT spend seconds on every mutant. Its behaviour is covered
+// by end-to-end tests; the library modules it calls are mutation tested.
+tasks.named("pitest") {
+    enabled = false
+}

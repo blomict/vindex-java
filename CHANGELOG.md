@@ -5,6 +5,10 @@ All notable changes to Glasshouse. Versions follow [Semantic Versioning](https:/
 
 ## Unreleased
 
+- Mutation testing with PIT (`./gradlew pitest`), run weekly in CI: 1,384 of 1,455 mutants in
+  the eight library modules are detected. This replaces a figure for hand-made mutants that the
+  repository could not reproduce. New tests close the gaps PIT found, among them the length prefix
+  of entry bundle entries of 256 bytes or more.
 - CI runs the spec's conformance harness, the `hammer`, against `glasshouse serve` on every
   change and weekly.
 

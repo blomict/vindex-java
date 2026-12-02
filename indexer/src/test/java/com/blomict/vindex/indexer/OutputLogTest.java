@@ -152,4 +152,22 @@ class OutputLogTest {
     Files.write(bundle, data);
     assertThrows(IOException.class, () -> OutputLog.open(SIGNER, directory));
   }
+
+  @Test
+  void prefixesLongEntriesWithBothLengthBytes() throws IOException {
+    OutputLog log = new OutputLog(SIGNER);
+    byte[] longEntry = ("state " + "x".repeat(300) + "\n").getBytes(StandardCharsets.US_ASCII);
+    log.append(longEntry);
+    byte[] bundle = Objects.requireNonNull(log.tile(TileId.entries(0, 1)));
+    assertEquals(2 + longEntry.length, bundle.length);
+    assertEquals(longEntry.length >>> 8, bundle[0] & 0xff);
+    assertEquals(longEntry.length & 0xff, bundle[1] & 0xff);
+    CheckpointPolicy policy =
+        CheckpointPolicy.builder("example.com/output").logKey(SIGNER.verifierKey()).build();
+    TiledTree tree =
+        TiledTree.of(
+            policy.verify(Objects.requireNonNull(log.checkpoint())),
+            tile -> Objects.requireNonNull(log.tile(tile)));
+    assertArrayEquals(longEntry, tree.readEntries(0).get(0));
+  }
 }

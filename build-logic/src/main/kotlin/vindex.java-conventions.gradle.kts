@@ -9,6 +9,7 @@ plugins {
     jacoco
     id("com.diffplug.spotless")
     id("net.ltgt.errorprone")
+    id("info.solidsoft.pitest")
 }
 
 val libs = the<VersionCatalogsExtension>().named("libs")
@@ -99,4 +100,17 @@ tasks.jacocoTestCoverageVerification {
 
 tasks.check {
     dependsOn(tasks.jacocoTestCoverageVerification)
+}
+
+// Mutation testing: `./gradlew pitest` makes small changes to the production code (flipped
+// conditions, removed calls, altered return values) and reports every change that no test
+// detects. Not part of `check`, because it runs the test suite once per mutant; CI runs it weekly.
+pitest {
+    pitestVersion = version("pitest")
+    junit5PluginVersion = version("pitest-junit5")
+    targetClasses = setOf("com.blomict.vindex.*")
+    threads = Runtime.getRuntime().availableProcessors()
+    outputFormats = setOf("HTML", "XML")
+    timestampedReports = false
+    exportLineCoverage = true
 }

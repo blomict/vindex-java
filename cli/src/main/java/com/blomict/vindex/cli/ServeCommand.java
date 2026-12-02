@@ -41,6 +41,7 @@ final class ServeCommand {
         "input-origin",
         "from",
         "output-key-file",
+        "output-dir",
         "map",
         "listen",
         "page-size",
@@ -84,6 +85,7 @@ final class ServeCommand {
             input,
             builder,
             signer,
+            options.path("output-dir"),
             address,
             tuning,
             new IndexServer.Listener() {
@@ -99,6 +101,19 @@ final class ServeCommand {
                         + state.inputSize()
                         + "), MPT root "
                         + state.mptRoot());
+              }
+
+              @Override
+              public void resumed(IndexState state, long outputSize) {
+                out.println(
+                    PASS
+                        + "state "
+                        + (outputSize - 1)
+                        + " reproduced from the input log; serving it again: input entries ["
+                        + state.from()
+                        + ", "
+                        + state.inputSize()
+                        + ")");
               }
 
               @Override

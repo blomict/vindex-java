@@ -111,6 +111,8 @@ public final class Glasshouse {
               --input-origin NAME    the input log's origin (default: the first key's name)
               --from N               the first input log entry to index (default 0)
               --output-key-file FILE the output log's private key, from glasshouse keygen
+              --output-dir DIR       keep the output log in DIR, as static tiles, and continue
+                                     it after a restart (default: memory only)
               --map NAME             the mapping function: fields (every word that is a key,
                                      the default) or first-field (the first word of each line)
               --listen HOST:PORT     where to serve (default 127.0.0.1:8080)

@@ -1,0 +1,2 @@
+# Tiles and entry bundles are binary: never let git touch their bytes.
+tile/** binary
